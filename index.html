@@ -464,6 +464,7 @@ body.menu-open #menubg{display:block;position:fixed;inset:0;z-index:55;backgroun
     <button class="tab" data-t="chart">📈 Chart</button>
     <button class="tab" data-t="analisa">🧭 Analisa</button>
     <button class="tab" data-t="pakar">🧠 Pakar</button>
+    <button class="tab" data-t="meme">😂 Meme Indo</button>
     <button class="tab" data-t="fund">📊 Fundamental</button>
   </nav>
 
@@ -599,6 +600,15 @@ body.menu-open #menubg{display:block;position:fixed;inset:0;z-index:55;backgroun
     </div>
     <div class="nm" id="ip-stat" style="margin-top:10px;line-height:1.55">Memuat…</div><div class="nm" id="ip-age" style="margin-top:4px"></div></div>
   <div id="ip-list"></div>
+</section>
+
+<section class="pane" id="p-meme">
+  <div class="box"><h3>Meme Indo &amp; konten viral</h3>
+    <div class="nm" style="line-height:1.6">Berita meme dan konten viral dari TikTok, Instagram, Facebook, X (Twitter), YouTube, dan media sosial lain, diambil dari media Indonesia yang meliputnya. Ketuk judul untuk membaca berita aslinya.</div>
+    <div class="row" id="mm-chips" style="gap:6px;flex-wrap:wrap;margin-top:10px"></div>
+    <input type="search" id="mm-q" placeholder="Cari meme / topik viral…" style="width:100%;margin-top:10px">
+    <div class="nm" id="mm-stat" style="margin-top:10px;line-height:1.55">Memuat…</div><div class="nm" id="mm-age" style="margin-top:4px"></div></div>
+  <div id="mm-list"></div>
 </section>
 
 <section class="pane" id="p-ki">
@@ -1514,14 +1524,14 @@ document.querySelectorAll('#ki-seg button').forEach(b=>b.onclick=()=>{KI_F=b.dat
 $('ki-cat').oninput=kiRender;$('ki-q').oninput=kiRender;
 
 /* ---- Pembaruan otomatis (tiap 60 detik) + penunjuk detik ---- */
-const LV={ki:0,ipo:0,pakar:0};let LV_T=null,LV_C=null;
+const LV={ki:0,ipo:0,pakar:0,meme:0};const LV_SEC={meme:30};let LV_T=null,LV_C=null;
 function liveTick(){const t=document.querySelector('.tab.on')?.dataset.t;
-  const m={ki:['ki-age',LV.ki],ipo:['ip-age',LV.ipo],pakar:['pk-age',LV.pakar]}[t];if(!m)return;
+  const m={ki:['ki-age',LV.ki],ipo:['ip-age',LV.ipo],pakar:['pk-age',LV.pakar],meme:['mm-age',LV.meme]}[t];if(!m)return;
   const el=$(m[0]);if(!el)return;if(!m[1]){el.textContent='Memuat…';return;}
-  const d=Math.floor((Date.now()-m[1])/1000);el.innerHTML='🔄 Otomatis diperiksa ulang tiap 60 detik · terakhir diperbarui <b>'+(d<60?d+' detik':Math.floor(d/60)+' menit')+'</b> lalu';}
+  const d=Math.floor((Date.now()-m[1])/1000);el.innerHTML='🔄 Otomatis diperiksa ulang tiap '+(LV_SEC[t]||60)+' detik · terakhir diperbarui <b>'+(d<60?d+' detik':Math.floor(d/60)+' menit')+'</b> lalu';}
 function liveTimer(){clearInterval(LV_T);clearInterval(LV_C);const t=document.querySelector('.tab.on')?.dataset.t;
-  if(t!=='ki'&&t!=='ipo'&&t!=='pakar')return;const f={ki:loadKi,ipo:loadIpo,pakar:loadPakar}[t];f();
-  LV_T=setInterval(()=>{if(!document.hidden)f();},60000);LV_C=setInterval(liveTick,1000);liveTick();}
+  if(t!=='ki'&&t!=='ipo'&&t!=='pakar'&&t!=='meme')return;const f={ki:loadKi,ipo:loadIpo,pakar:loadPakar,meme:()=>loadMeme().catch(()=>{})}[t];f();
+  LV_T=setInterval(()=>{if(!document.hidden)f();},(LV_SEC[t]||60)*1000);LV_C=setInterval(liveTick,1000);liveTick();}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)liveTimer();});
 try{$('n-tr').checked=localStorage.getItem('idx_ntr')!=='0';}catch(e){}
 $('n-tr').onchange=()=>{store('idx_ntr',$('n-tr').checked?'1':'0');if($('n-tr').checked){nwApplyTr();renderNews();nwTranslate();}else{NW.forEach(i=>{if(i.o){i.j=i.o;i.o='';}});renderNews();}};
@@ -1817,6 +1827,50 @@ document.querySelector('nav.tabs').addEventListener('click',e=>{const t=e.target
   NW=[];NW_ST=null;$('n-list').innerHTML='';$('n-stat').textContent='Memuat berita '+NW_CATS[want].nama+'…';$('n-sum').style.display='none';},true);
 document.querySelectorAll('#n-cat button').forEach(b=>b.addEventListener('click',()=>{
   document.querySelectorAll('nav.tabs .tab[data-t="news"]').forEach(x=>x.classList.toggle('on',(b.dataset.nc==='tk')===!!x.dataset.nc2));}));
+
+/* ===== Meme Indo: berita meme & konten viral media sosial ===== */
+const mmq=q=>["https://news.google.com/rss/search?q="+encodeURIComponent(q)+"&hl=id&gl=ID&ceid=ID:id"];
+const MM_FEEDS={
+  'GN:mm1':mmq('meme viral when:1d'),'GN:mm2':mmq('viral TikTok when:1d'),'GN:mm3':mmq('viral Instagram when:1d'),
+  'GN:mm4':mmq('viral Facebook when:1d'),'GN:mm5':mmq('netizen OR warganet viral media sosial when:1d'),
+  'GN:mm6':mmq('trending Twitter OR "di X" netizen when:1d'),'GN:mm7':mmq('video viral YouTube when:1d'),
+  'GN:mm8':mmq('meme kocak OR meme lucu netizen when:3d'),'GN:mm9':mmq('FYP TikTok OR "Instagram Reels" viral when:2d'),
+  'GN:mm10':mmq('viral Threads OR Thread netizen when:2d'),
+  'Detik Hot':['https://hot.detik.com/rss'],'Suara':['https://www.suara.com/rss/news'],'Suara Lifestyle':['https://www.suara.com/rss/lifestyle'],
+  'Okezone Lifestyle':['https://sindikasi.okezone.com/index.php/rss/9/RSS2.0'],'Antara Hiburan':['https://www.antaranews.com/rss/hiburan.xml'],
+  'CNN Indonesia Hiburan':['https://www.cnnindonesia.com/hiburan/rss'],'Tempo Gaya':['https://rss.tempo.co/gaya']
+};
+const MM_RE=/meme|viral|netizen|warganet|tiktok|instagram|facebook|twitter|\bdi x\b|youtube|youtuber|medsos|media sosial|trending|\bfyp\b|kocak|ngakak|lucu|konten kreator|influencer|selebgram|threads/i;
+const MM_PF=[['all','Semua'],['tt','🎵 TikTok'],['ig','📸 Instagram'],['fb','📘 Facebook'],['x','✖️ X/Twitter'],['yt','▶️ YouTube'],['ln','💬 Lainnya']];
+function mmPf(t){t=String(t);if(/tiktok|\bfyp\b|tiktoker/i.test(t))return'tt';if(/instagram|\breels?\b|selebgram|\bIG\b/.test(t)||/instagram/i.test(t))return'ig';
+  if(/facebook|\bfb\b/i.test(t))return'fb';if(/twitter|cuitan|\bdi x\b|\bakun x\b|\bplatform x\b/i.test(t))return'x';if(/youtube|youtuber/i.test(t))return'yt';return'ln';}
+let MM=[],MM_DONE=false,MM_F='all',MM_SEEN=null;
+async function loadMeme(){
+  const res=await Promise.all(Object.entries(MM_FEEDS).map(([n,u])=>nwFeedOne(n,u)));
+  const ok=res.filter(h=>h.ok).length;
+  const seen=new Set(),items=[];
+  res.flatMap(h=>h.items).sort((a,b)=>b.t-a.t).forEach(i=>{if(!MM_RE.test(i.j+' '+(i.r||'')))return;
+    const k=i.j.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,60);if(seen.has(k))return;seen.add(k);
+    items.push({...i,s:i.s&&i.s.startsWith('GN:')?'Google News':i.s,k,pf:mmPf(i.j+' '+(i.r||''))});});
+  if(!items.length){if(!MM_DONE)$('mm-stat').innerHTML='<span class="r">Belum bisa mengambil berita meme. Dicoba lagi otomatis.</span>';return;}
+  const prev=MM_SEEN;MM_SEEN=new Set(items.map(i=>i.k));
+  items.forEach(i=>{i.baru=!!prev&&!prev.has(i.k);});
+  MM=items.slice(0,250);MM_DONE=true;LV.meme=Date.now();
+  $('mm-stat').innerHTML=`${MM.length} berita meme &amp; viral terbaru dari ${ok} dari ${res.length} sumber. <span class="nm">Isi meme ada di berita aslinya; website ini tidak mengambil langsung dari akun Instagram, TikTok, atau Facebook.</span>`;
+  mmRender();}
+function mmRender(){
+  const q=($('mm-q').value||'').trim().toLowerCase();
+  const cnt={all:MM.length};MM.forEach(i=>{cnt[i.pf]=(cnt[i.pf]||0)+1;});
+  $('mm-chips').innerHTML=MM_PF.map(([k,n])=>`<button type="button" data-mpf="${k}" style="padding:6px 10px;border-radius:8px;border:1px solid var(--bd);background:${MM_F===k?'var(--ac)':'var(--card)'};color:${MM_F===k?'#fff':'inherit'};font-weight:700">${n} <span style="opacity:.75">${cnt[k]||0}</span></button>`).join('');
+  const rows=MM.filter(i=>(MM_F==='all'||i.pf===MM_F)&&(!q||i.j.toLowerCase().includes(q)));
+  const lbl=Object.fromEntries(MM_PF);
+  $('mm-list').innerHTML=rows.length?rows.slice(0,150).map(i=>`<div class="box" style="border-left:4px solid var(--bl)">
+      <div class="nm">${i.baru?'<b style="color:#fff;background:#ef4444;border-radius:6px;padding:1px 6px;margin-right:4px">BARU</b>':''}${lbl[i.pf]} · ${esc(i.s||'')} · ${nwAgo(i.t)}</div>
+      <a href="${esc(i.u)}" target="_blank" rel="noopener" style="display:block;font-weight:700;margin-top:4px;text-decoration:none;color:inherit;line-height:1.45">${esc(i.j)}</a></div>`).join('')
+    :`<div class="empty">${MM_DONE?'Tidak ada berita yang cocok.':'Memuat…'}</div>`;}
+$('mm-chips').addEventListener('click',e=>{const b=e.target.closest('[data-mpf]');if(!b)return;MM_F=b.dataset.mpf;mmRender();});
+$('mm-q').addEventListener('input',mmRender);
+if(document.querySelector('.tab.on')?.dataset.t==='meme')liveTimer();
 </script>
 </body>
 </html>
