@@ -604,9 +604,10 @@ body.menu-open #menubg{display:block;position:fixed;inset:0;z-index:55;backgroun
 
 <section class="pane" id="p-meme">
   <div class="box"><h3>Meme Indo &amp; konten viral</h3>
-    <div class="nm" style="line-height:1.6">Berita meme dan konten viral dari TikTok, Instagram, Facebook, X (Twitter), YouTube, dan media sosial lain, diambil dari media Indonesia yang meliputnya. Ketuk judul untuk membaca berita aslinya.</div>
+    <div class="nm" style="line-height:1.6">Meme bergambar dan video dari Reddit r/indonesia, video TikTok/Instagram/YouTube/Facebook yang dibagikan di sana, serta berita viral bergambar dari media Indonesia. Gambar dan video diputar langsung di halaman ini. Konten dewasa (NSFW) disaring otomatis.</div>
     <div class="row" id="mm-chips" style="gap:6px;flex-wrap:wrap;margin-top:10px"></div>
     <input type="search" id="mm-q" placeholder="Cari meme / topik viral…" style="width:100%;margin-top:10px">
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px"><input type="checkbox" id="mm-media" checked style="width:auto"> 🖼️ Hanya yang ada gambar/video</label>
     <div class="nm" id="mm-stat" style="margin-top:10px;line-height:1.55">Memuat…</div><div class="nm" id="mm-age" style="margin-top:4px"></div></div>
   <div id="mm-list"></div>
 </section>
@@ -1828,48 +1829,101 @@ document.querySelector('nav.tabs').addEventListener('click',e=>{const t=e.target
 document.querySelectorAll('#n-cat button').forEach(b=>b.addEventListener('click',()=>{
   document.querySelectorAll('nav.tabs .tab[data-t="news"]').forEach(x=>x.classList.toggle('on',(b.dataset.nc==='tk')===!!x.dataset.nc2));}));
 
-/* ===== Meme Indo: berita meme & konten viral media sosial ===== */
-const mmq=q=>["https://news.google.com/rss/search?q="+encodeURIComponent(q)+"&hl=id&gl=ID&ceid=ID:id"];
+/* ===== Meme Indo: gambar, video & berita meme dari media sosial ===== */
+const mmq=q=>"https://news.google.com/rss/search?q="+encodeURIComponent(q)+"&hl=id&gl=ID&ceid=ID:id";
 const MM_FEEDS={
   'GN:mm1':mmq('meme viral when:1d'),'GN:mm2':mmq('viral TikTok when:1d'),'GN:mm3':mmq('viral Instagram when:1d'),
   'GN:mm4':mmq('viral Facebook when:1d'),'GN:mm5':mmq('netizen OR warganet viral media sosial when:1d'),
   'GN:mm6':mmq('trending Twitter OR "di X" netizen when:1d'),'GN:mm7':mmq('video viral YouTube when:1d'),
   'GN:mm8':mmq('meme kocak OR meme lucu netizen when:3d'),'GN:mm9':mmq('FYP TikTok OR "Instagram Reels" viral when:2d'),
-  'GN:mm10':mmq('viral Threads OR Thread netizen when:2d'),
-  'Detik Hot':['https://hot.detik.com/rss'],'Suara':['https://www.suara.com/rss/news'],'Suara Lifestyle':['https://www.suara.com/rss/lifestyle'],
-  'Okezone Lifestyle':['https://sindikasi.okezone.com/index.php/rss/9/RSS2.0'],'Antara Hiburan':['https://www.antaranews.com/rss/hiburan.xml'],
-  'CNN Indonesia Hiburan':['https://www.cnnindonesia.com/hiburan/rss'],'Tempo Gaya':['https://rss.tempo.co/gaya']
+  'GN:mm10':mmq('viral Threads netizen when:2d'),
+  'Detik Hot':'https://hot.detik.com/rss','Detik News':'https://news.detik.com/rss','Suara':'https://www.suara.com/rss/news','Suara Lifestyle':'https://www.suara.com/rss/lifestyle',
+  'Okezone Lifestyle':'https://sindikasi.okezone.com/index.php/rss/9/RSS2.0','Antara Hiburan':'https://www.antaranews.com/rss/hiburan.xml',
+  'CNN Indonesia Hiburan':'https://www.cnnindonesia.com/hiburan/rss','Tempo Gaya':'https://rss.tempo.co/gaya','Merdeka':'https://www.merdeka.com/feed/',
+  'Liputan6':'https://feed.liputan6.com/rss/news','Tribunnews':'https://www.tribunnews.com/rss','Kumparan':'https://lapi.kumparan.com/v2.0/rss/'
 };
+const MM_REDDIT=['https://www.reddit.com/r/indonesia/search.json?q=flair%3AHumor&restrict_sr=1&sort=new&limit=60&raw_json=1',
+  'https://www.reddit.com/r/indonesia/search.json?q=meme&restrict_sr=1&sort=new&limit=60&raw_json=1'];
 const MM_RE=/meme|viral|netizen|warganet|tiktok|instagram|facebook|twitter|\bdi x\b|youtube|youtuber|medsos|media sosial|trending|\bfyp\b|kocak|ngakak|lucu|konten kreator|influencer|selebgram|threads/i;
-const MM_PF=[['all','Semua'],['tt','🎵 TikTok'],['ig','📸 Instagram'],['fb','📘 Facebook'],['x','✖️ X/Twitter'],['yt','▶️ YouTube'],['ln','💬 Lainnya']];
-function mmPf(t){t=String(t);if(/tiktok|\bfyp\b|tiktoker/i.test(t))return'tt';if(/instagram|\breels?\b|selebgram|\bIG\b/.test(t)||/instagram/i.test(t))return'ig';
-  if(/facebook|\bfb\b/i.test(t))return'fb';if(/twitter|cuitan|\bdi x\b|\bakun x\b|\bplatform x\b/i.test(t))return'x';if(/youtube|youtuber/i.test(t))return'yt';return'ln';}
+const MM_PF=[['all','Semua'],['tt','🎵 TikTok'],['ig','📸 Instagram'],['fb','📘 Facebook'],['x','✖️ X/Twitter'],['yt','▶️ YouTube'],['rd','👽 Reddit'],['ln','💬 Lainnya']];
+function mmPf(t){t=String(t);if(/tiktok|\bfyp\b|tiktoker/i.test(t))return'tt';if(/instagram|\breels?\b|selebgram/i.test(t)||/\bIG\b/.test(t))return'ig';
+  if(/facebook|\bfb\b|fb\.watch/i.test(t))return'fb';if(/twitter|cuitan|\bdi x\b|\bakun x\b|\bplatform x\b|\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\//i.test(t))return'x';if(/youtube|youtu\.be|youtuber/i.test(t))return'yt';return'ln';}
+/* Ubah tautan postingan media sosial menjadi sematan yang bisa diputar langsung */
+function mmEmbed(u){u=String(u||'');let m;
+  if((m=u.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/)))return{k:'yt',src:'https://www.youtube-nocookie.com/embed/'+m[1],h:315};
+  if((m=u.match(/tiktok\.com\/@[^/]+\/video\/(\d+)/)))return{k:'tt',src:'https://www.tiktok.com/embed/v2/'+m[1],h:740};
+  if((m=u.match(/instagram\.com\/(?:[\w.]+\/)?(p|reel|tv)\/([\w-]+)/)))return{k:'ig',src:'https://www.instagram.com/'+(m[1]==='reel'?'reel':'p')+'/'+m[2]+'/embed',h:620};
+  if(/facebook\.com\/.+\/videos\/|facebook\.com\/watch|fb\.watch\//.test(u))return{k:'fb',src:'https://www.facebook.com/plugins/video.php?show_text=false&href='+encodeURIComponent(u),h:420};
+  return null;}
+const mmImgOk=u=>/^https?:\/\//.test(u||'')&&!/feeds\.feedburner|pixel|1x1|spacer/i.test(u);
+async function mmFeed(n,url){
+  try{const r=await fetch('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(url),{cache:'no-store'});const j=await r.json();if(j.status!=='ok')return{ok:false,items:[]};
+    const items=(j.items||[]).map(i=>{let img=i.thumbnail||'';
+      if(!mmImgOk(img)&&i.enclosure&&i.enclosure.link&&/image|\.jpe?g|\.png|\.webp/i.test((i.enclosure.type||'')+i.enclosure.link))img=i.enclosure.link;
+      if(!mmImgOk(img)){const m=String((i.description||'')+(i.content||'')).match(/<img[^>]+src=["']([^"']+)["']/i);if(m)img=m[1];}
+      let vid='';const v=String(i.content||i.description||'').match(/<(?:video|source)[^>]+src=["']([^"']+\.mp4[^"']*)["']/i);if(v)vid=v[1];
+      const emb=mmEmbed(String(i.content||'').match(/(https?:\/\/(?:www\.)?(?:youtube\.com|youtu\.be|tiktok\.com|instagram\.com)[^"'\s<]+)/i)?.[1]||'');
+      const it={j:i.title||'',u:i.link||'',t:Date.parse(String(i.pubDate||'').replace(' ','T')+'Z')||0,s:n,img:mmImgOk(img)?img:'',vid,emb};
+      if(n.startsWith('GN:')){const k=it.j.lastIndexOf(' - ');it.s=k>10?it.j.slice(k+3):'Google News';if(k>10)it.j=it.j.slice(0,k);it.img='';}
+      return it;}).filter(i=>i.j&&i.u);
+    return{ok:true,items};}catch(e){return{ok:false,items:[]};}}
+async function mmReddit(url){
+  try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)return{ok:false,items:[]};const j=await r.json();
+    const items=((j.data||{}).children||[]).map(c=>c.data||{}).filter(d=>!d.over_18&&!d.spoiler&&d.title).map(d=>{
+      const link=d.url_overridden_by_dest||d.url||'';let img='',vid=null;
+      const rv=(d.media&&d.media.reddit_video)||(d.secure_media&&d.secure_media.reddit_video)||(d.preview&&d.preview.reddit_video_preview);
+      if(d.is_video&&rv)vid={hls:rv.hls_url||'',mp4:rv.fallback_url||''};
+      if(/\.(jpe?g|png|webp|gif)(\?|$)/i.test(link))img=link;
+      else if(d.is_gallery&&d.media_metadata&&d.gallery_data&&d.gallery_data.items&&d.gallery_data.items[0]){const mm=d.media_metadata[d.gallery_data.items[0].media_id];if(mm&&mm.s)img=mm.s.u||mm.s.gif||'';}
+      if(!img&&d.preview&&d.preview.images&&d.preview.images[0])img=d.preview.images[0].source.url||'';
+      if(/\.gifv$/i.test(link)){vid={hls:'',mp4:link.replace(/\.gifv$/i,'.mp4')};}
+      const emb=mmEmbed(link);
+      return{j:d.title,u:'https://www.reddit.com'+d.permalink,t:(d.created_utc||0)*1000,s:'Reddit r/indonesia',img:mmImgOk(img)?img:'',vid,emb,pf:emb?emb.k:(mmPf(link)!=='ln'?mmPf(link):'rd'),rd:true};});
+    return{ok:true,items};}catch(e){return{ok:false,items:[]};}}
 let MM=[],MM_DONE=false,MM_F='all',MM_SEEN=null;
+try{if(localStorage.getItem('idx_mmmedia')===null)store('idx_mmmedia','1');}catch(e){}
+function mmMediaOnly(){return $('mm-media')?$('mm-media').checked:true;}
+const mmHas=i=>!!(i.img||i.vid||i.emb);
 async function loadMeme(){
-  const res=await Promise.all(Object.entries(MM_FEEDS).map(([n,u])=>nwFeedOne(n,u)));
-  const ok=res.filter(h=>h.ok).length;
+  const jobs=[...Object.entries(MM_FEEDS).map(([n,u])=>mmFeed(n,u)),...MM_REDDIT.map(mmReddit)];
+  const res=await Promise.all(jobs);const ok=res.filter(h=>h.ok).length;
   const seen=new Set(),items=[];
-  res.flatMap(h=>h.items).sort((a,b)=>b.t-a.t).forEach(i=>{if(!MM_RE.test(i.j+' '+(i.r||'')))return;
+  res.flatMap(h=>h.items).sort((a,b)=>b.t-a.t).forEach(i=>{
+    if(!i.rd&&!MM_RE.test(i.j))return;
     const k=i.j.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,60);if(seen.has(k))return;seen.add(k);
-    items.push({...i,s:i.s&&i.s.startsWith('GN:')?'Google News':i.s,k,pf:mmPf(i.j+' '+(i.r||''))});});
-  if(!items.length){if(!MM_DONE)$('mm-stat').innerHTML='<span class="r">Belum bisa mengambil berita meme. Dicoba lagi otomatis.</span>';return;}
+    items.push({...i,k,pf:i.pf||(i.emb?i.emb.k:mmPf(i.j+' '+i.u))});});
+  if(!items.length){if(!MM_DONE)$('mm-stat').innerHTML='<span class="r">Belum bisa mengambil meme. Dicoba lagi otomatis.</span>';return;}
   const prev=MM_SEEN;MM_SEEN=new Set(items.map(i=>i.k));
-  items.forEach(i=>{i.baru=!!prev&&!prev.has(i.k);});
-  MM=items.slice(0,250);MM_DONE=true;LV.meme=Date.now();
-  $('mm-stat').innerHTML=`${MM.length} berita meme &amp; viral terbaru dari ${ok} dari ${res.length} sumber. <span class="nm">Isi meme ada di berita aslinya; website ini tidak mengambil langsung dari akun Instagram, TikTok, atau Facebook.</span>`;
-  mmRender();}
-function mmRender(){
-  const q=($('mm-q').value||'').trim().toLowerCase();
-  const cnt={all:MM.length};MM.forEach(i=>{cnt[i.pf]=(cnt[i.pf]||0)+1;});
-  $('mm-chips').innerHTML=MM_PF.map(([k,n])=>`<button type="button" data-mpf="${k}" style="padding:6px 10px;border-radius:8px;border:1px solid var(--bd);background:${MM_F===k?'var(--ac)':'var(--card)'};color:${MM_F===k?'#fff':'inherit'};font-weight:700">${n} <span style="opacity:.75">${cnt[k]||0}</span></button>`).join('');
-  const rows=MM.filter(i=>(MM_F==='all'||i.pf===MM_F)&&(!q||i.j.toLowerCase().includes(q)));
-  const lbl=Object.fromEntries(MM_PF);
-  $('mm-list').innerHTML=rows.length?rows.slice(0,150).map(i=>`<div class="box" style="border-left:4px solid var(--bl)">
-      <div class="nm">${i.baru?'<b style="color:#fff;background:#ef4444;border-radius:6px;padding:1px 6px;margin-right:4px">BARU</b>':''}${lbl[i.pf]} · ${esc(i.s||'')} · ${nwAgo(i.t)}</div>
-      <a href="${esc(i.u)}" target="_blank" rel="noopener" style="display:block;font-weight:700;margin-top:4px;text-decoration:none;color:inherit;line-height:1.45">${esc(i.j)}</a></div>`).join('')
-    :`<div class="empty">${MM_DONE?'Tidak ada berita yang cocok.':'Memuat…'}</div>`;}
+  const fresh=prev?items.filter(i=>!prev.has(i.k)):[];fresh.forEach(i=>{i.baru=true;});
+  const old=new Map(MM.map(i=>[i.k,i]));items.forEach(i=>{const o=old.get(i.k);if(o&&o.baru)i.baru=true;});
+  MM=items.slice(0,300);LV.meme=Date.now();
+  const nm=MM.filter(mmHas).length,rdOk=res.slice(-MM_REDDIT.length).some(h=>h.ok);
+  $('mm-stat').innerHTML=`${MM.length} meme &amp; berita viral · <b>${nm}</b> dengan gambar/video · ${ok} dari ${res.length} sumber aktif${rdOk?'':' <span class="nm">(Reddit sedang tidak terjangkau)</span>'}.`;
+  if(!MM_DONE||!$('mm-list').children.length){MM_DONE=true;mmRender();}else mmPrepend(fresh);}
+function mmMedia(i){
+  if(i.emb)return`<div style="margin-top:8px;border-radius:10px;overflow:hidden;background:#000"><iframe src="${esc(i.emb.src)}" loading="lazy" style="width:100%;height:${i.emb.h}px;border:0;display:block" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
+  if(i.vid&&(i.vid.mp4||i.vid.hls)||typeof i.vid==='string'&&i.vid){const v=typeof i.vid==='string'?{mp4:i.vid}:i.vid;
+    return`<video controls playsinline preload="none" ${i.img?`poster="${esc(i.img)}"`:''} style="width:100%;max-height:70vh;margin-top:8px;border-radius:10px;background:#000;display:block">${v.hls?`<source src="${esc(v.hls)}" type="application/x-mpegURL">`:''}${v.mp4?`<source src="${esc(v.mp4)}" type="video/mp4">`:''}</video>`;}
+  if(i.img)return`<a href="${esc(i.u)}" target="_blank" rel="noopener"><img src="${esc(i.img)}" loading="lazy" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.remove()" style="width:100%;max-height:70vh;object-fit:contain;margin-top:8px;border-radius:10px;background:var(--bg);display:block"></a>`;
+  return'';}
+const mmLbl=Object.fromEntries(MM_PF);
+function mmCard(i){return`<div class="box" data-mk="${esc(i.k)}" style="border-left:4px solid var(--bl)">
+  <div class="nm">${i.baru?'<b style="color:#fff;background:#ef4444;border-radius:6px;padding:1px 6px;margin-right:4px">BARU</b>':''}${mmLbl[i.pf]||''} · ${esc(i.s||'')} · ${nwAgo(i.t)}</div>
+  <a href="${esc(i.u)}" target="_blank" rel="noopener" style="display:block;font-weight:700;margin-top:4px;text-decoration:none;color:inherit;line-height:1.45">${esc(i.j)}</a>${mmMedia(i)}</div>`;}
+function mmPass(i){const q=($('mm-q').value||'').trim().toLowerCase();return(MM_F==='all'||i.pf===MM_F)&&(!q||i.j.toLowerCase().includes(q))&&(!mmMediaOnly()||mmHas(i));}
+function mmChips(){const base=MM.filter(i=>!mmMediaOnly()||mmHas(i));const cnt={all:base.length};base.forEach(i=>{cnt[i.pf]=(cnt[i.pf]||0)+1;});
+  $('mm-chips').innerHTML=MM_PF.map(([k,n])=>`<button type="button" data-mpf="${k}" style="padding:6px 10px;border-radius:8px;border:1px solid var(--bd);background:${MM_F===k?'var(--ac)':'var(--card)'};color:${MM_F===k?'#fff':'inherit'};font-weight:700">${n} <span style="opacity:.75">${cnt[k]||0}</span></button>`).join('');}
+function mmRender(){mmChips();const rows=MM.filter(mmPass);
+  $('mm-list').innerHTML=rows.length?rows.slice(0,120).map(mmCard).join('')
+    :`<div class="empty">${MM_DONE?(mmMediaOnly()?'Belum ada meme bergambar/video yang cocok. Matikan "Hanya yang ada gambar/video" untuk melihat semua berita.':'Tidak ada berita yang cocok.'):'Memuat…'}</div>`;}
+/* Berita baru disisipkan di atas tanpa memuat ulang kartu lama, jadi video yang sedang diputar tidak berhenti */
+function mmPrepend(fresh){mmChips();const list=$('mm-list');const add=fresh.filter(mmPass).sort((a,b)=>a.t-b.t);
+  if(list.querySelector('.empty')&&add.length)list.innerHTML='';
+  add.forEach(i=>{if(list.querySelector(`[data-mk="${CSS.escape(i.k)}"]`))return;const d=document.createElement('div');d.innerHTML=mmCard(i);list.insertBefore(d.firstElementChild,list.firstChild);});}
 $('mm-chips').addEventListener('click',e=>{const b=e.target.closest('[data-mpf]');if(!b)return;MM_F=b.dataset.mpf;mmRender();});
 $('mm-q').addEventListener('input',mmRender);
+try{$('mm-media').checked=localStorage.getItem('idx_mmmedia')!=='0';}catch(e){}
+$('mm-media').addEventListener('change',()=>{store('idx_mmmedia',$('mm-media').checked?'1':'0');mmRender();});
 if(document.querySelector('.tab.on')?.dataset.t==='meme')liveTimer();
 </script>
 </body>
