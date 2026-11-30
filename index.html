@@ -649,15 +649,16 @@ body.menu-open #menubg{display:block;position:fixed;inset:0;z-index:55;backgroun
 </section>
 
 <section class="pane" id="p-analisa">
-  <div class="box"><h3>Analisa teknikal otomatis</h3>
-    <div class="nm" style="line-height:1.55">Dihitung dari data harga di website ini (tren, RSI, MACD, Stochastic, rata-rata harga). Ini bukan pendapat ahli mana pun dan bukan rekomendasi beli/jual.</div>
-    <input id="an-q" placeholder="Cari kode saham, mis. BBCA" style="width:100%;margin-top:8px">
-    <div class="nm" id="an-stat" style="margin-top:8px;line-height:1.5">Memuat…</div></div>
-  <div class="box" id="an-ihsg"></div>
-  <div class="box" id="ap-box"></div>
-  <div class="box" id="sma-box"></div>
-  <div class="box" id="ind-box"></div>
-  <div class="box" id="hr-box"></div>
+  <div class="box"><h3>Analisa pasar dari berita</h3>
+    <div class="nm" style="line-height:1.6">Dibuat otomatis dari berita yang sedang beredar di internet (bukan dari indikator harga/grafik). Suasana "baik/buruk" dihitung dengan mencocokkan kata kunci pada judul &amp; ringkasan berita, <b>bukan ditulis oleh analis atau AI</b>, jadi sifatnya gambaran kasar dan bisa meleset. <b>Ini bukan prediksi — tidak ada yang bisa memastikan arah pasar bertahun-tahun ke depan hanya dari berita hari ini</b> — dan bukan rekomendasi beli/jual.</div>
+    <div class="seg" id="an-cat" style="margin-top:10px">
+      <button data-ac="id" class="on">🇮🇩 Saham Indonesia</button>
+      <button data-ac="us">🇺🇸 Saham Amerika</button>
+      <button data-ac="cr">₿ Crypto</button>
+      <button data-ac="etf">📦 ETF</button>
+      <button data-ac="geo">🌍 Geopolitik</button>
+    </div>
+  </div>
   <div id="an-list"></div>
 </section>
 
@@ -1649,155 +1650,54 @@ function chFull(on){document.body.classList.toggle('ch-full',on);const b=$('ch-b
 function chFullToggle(){chFull(!$('ch-box').style.position.includes('fixed'));}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('ch-box')&&$('ch-box').style.position==='fixed')chFull(false);});
 
-/* ---- ANALISA TEKNIKAL (otomatis dari data website) ---- */
-function emaA(a,n){const k=2/(n+1);let e=a[0];return a.map((x,i)=>{e=i?x*k+e*(1-k):x;return e;});}
-function macdA(c){const m=emaA(c,12).map((x,i)=>x-emaA(c,26)[i]),sg=emaA(m,9);return{m:m.at(-1),s:sg.at(-1),ph:m.at(-1)-sg.at(-1),phPrev:m.at(-2)-sg.at(-2)};}
-function maA(c,n){return c.length<n?NaN:c.slice(-n).reduce((x,y)=>x+y,0)/n;}
-function analisaCore(name,cl,hl){
-  const last=cl.at(-1),r=rsiSeries(cl,14).at(-1),m20=maA(cl,20),m50=maA(cl,50),md=macdA(cl);
-  let stK=NaN,stD=NaN;if(hl&&hl.h&&hl.l){const st=stochSeries(cl,hl.h,hl.l,5,3,3);stK=st.K.at(-1);stD=st.D.at(-1);}
-  const up=last>m20&&m20>m50,dn=last<m20&&m20<m50;
-  const tren=up?'Naik (harga di atas MA20 dan MA50)':dn?'Turun (harga di bawah MA20 dan MA50)':'Sideways / belum jelas';
-  const pos=[],neg=[];
-  if(up)pos.push('tren naik');if(dn)neg.push('tren turun');
-  if(r<30)pos.push('RSI jenuh jual ('+r.toFixed(0)+')');if(r>70)neg.push('RSI jenuh beli ('+r.toFixed(0)+')');
-  if(md.ph>0)pos.push('MACD di atas sinyal');if(md.ph<0)neg.push('MACD di bawah sinyal');
-  if(isFinite(stK)&&stK<20)pos.push('Stochastic oversold ('+stK.toFixed(0)+')');if(isFinite(stK)&&stK>80)neg.push('Stochastic overbought ('+stK.toFixed(0)+')');
-  const sc=pos.length-neg.length,kes=sc>=2?'🟢 Cenderung positif':sc<=-2?'🔴 Cenderung negatif':'⚪ Campuran / netral';
-  return{name,last,r,m20,m50,tren,pos,neg,kes,stK,stD,md};}
-
-/* ---- ANALISA PASAR: skor gabungan indikator + uji historis ---- */
-function skorGabung(cl,h,l){
-  const last=cl.at(-1),r=rsiSeries(cl,14).at(-1),m20=maA(cl,20),m50=maA(cl,50),md=macdA(cl);
-  let stK=NaN;if(h&&l&&h.length===cl.length){const st=stochSeries(cl,h,l,5,3,3);stK=st.K.at(-1);}
-  let sc=0;
-  if(last>m20&&m20>m50)sc++;else if(last<m20&&m20<m50)sc--;
-  if(r<30)sc++;else if(r>70)sc--;
-  if(md.ph>0)sc++;else if(md.ph<0)sc--;
-  if(isFinite(stK)){if(stK<20)sc++;else if(stK>80)sc--;}
-  return sc;}
-function backtestGabung(){
-  const by={};PRC.forEach(r=>(by[r.k]=by[r.k]||[]).push([r.d,r.c]));
-  const ix={};if(HLD)HLD.dates.forEach((d,i)=>ix[d]=i);
-  const H={bull:{w:0,n:0},bear:{w:0,n:0},baseUp:{w:0,n:0},baseDn:{w:0,n:0}};
-  for(const k in by){const a=by[k].sort((x,y)=>x[0]<y[0]?-1:1).filter(x=>x[1]>0);if(a.length<80)continue;
-    const cl=a.map(x=>x[1]);let h=null,l=null;
-    if(HLD&&HLD.high&&HLD.high[k]){h=a.map(x=>{const i=ix[x[0]];return i!=null?HLD.high[k][i]:null;});l=a.map(x=>{const i=ix[x[0]];return i!=null?HLD.low[k][i]:null;});if(h.some(x=>x==null)||l.some(x=>x==null)){h=null;l=null;}}
-    for(let t=60;t<cl.length-10;t++){
-      const sc=skorGabung(cl.slice(0,t+1),h?h.slice(0,t+1):null,l?l.slice(0,t+1):null);
-      const c0=cl[t],c1=cl[t+10];H.baseUp.n++;if(c1>=c0*1.03)H.baseUp.w++;H.baseDn.n++;if(c1<=c0*0.97)H.baseDn.w++;
-      if(sc>=2||sc<=-2){const bull=sc>=2,ok=bull?c1>=c0*1.03:c1<=c0*0.97;const g=H[bull?'bull':'bear'];g.n++;if(ok)g.w++;}}}
-  return H;}
-let BT_GAB=null;
-function renderAnalisaPasar(){if(!PRC)return;
-  if(!BT_GAB)BT_GAB=backtestGabung();
-  const pc=g=>g.n?Math.round(g.w/g.n*100)+'% (dari '+g.n+' kasus)':'belum ada data';
-  const by={};PRC.forEach(r=>(by[r.k]=by[r.k]||[]).push([r.d,r.c]));
-  const rows=[];
-  for(const k in by){const a=by[k].sort((x,y)=>x[0]<y[0]?-1:1).filter(x=>x[1]>0);if(a.length<60)continue;const cl=a.map(x=>x[1]);
-    let h=null,l=null;if(HLD&&HLD.high&&HLD.high[k]){const ix={};HLD.dates.forEach((d,i)=>ix[d]=i);const hh=a.map(x=>{const i=ix[x[0]];return i!=null?HLD.high[k][i]:null;}),ll=a.map(x=>{const i=ix[x[0]];return i!=null?HLD.low[k][i]:null;});if(!hh.some(x=>x==null)&&!ll.some(x=>x==null)){h=hh;l=ll;}}
-    rows.push({k,sc:skorGabung(cl,h,l),last:cl.at(-1),v:VAL?VAL[k]||0:0});}
-  const kuat=rows.filter(r=>r.sc>=2).sort((x,y)=>y.v-x.v).slice(0,15),lemah=rows.filter(r=>r.sc<=-2).sort((x,y)=>y.v-x.v).slice(0,15);
-  const ch=a=>a.map(r=>`<span class="achip"><b>${esc(r.k)}</b><span class="nm">skor ${r.sc>0?'+':''}${r.sc}</span></span>`).join('')||'<div class="empty">Tidak ada.</div>';
-  $('ap-box').innerHTML=`<h3>Analisa Pasar (gabungan indikator)</h3>
-   <div class="nm" style="line-height:1.6">Skor per saham dari 4 aturan: tren MA20/MA50, RSI(14), MACD (12,26,9), dan Stochastic (5,3,3). Tiap aturan bernilai +1 (bullish), 0, atau −1 (bearish). Total −4 sampai +4.</div>
-   <div class="nm" style="line-height:1.55;margin-top:8px">Pembanding acak (semua hari, periode sama): naik ≥3% dalam 10 hari = <b>${pc(BT_GAB.baseUp)}</b> · turun ≥3% = <b>${pc(BT_GAB.baseDn)}</b>.</div>
-   <div style="margin-top:10px"><b>🟢 Skor ≥ +2 (cenderung naik)</b> — berhasil naik ≥3%: <b>${pc(BT_GAB.bull)}</b></div>
-   <div class="achips" style="margin:6px 0 12px">${ch(kuat)}</div>
-   <div><b>🔴 Skor ≤ −2 (cenderung turun)</b> — berhasil turun ≥3%: <b>${pc(BT_GAB.bear)}</b></div>
-   <div class="achips" style="margin:6px 0 12px">${ch(lemah)}</div>
-   <div class="nm" style="line-height:1.55">Cara menghitung: tiap hari bursa di data, skor dihitung hanya dari data sampai hari itu. "Berhasil" jika setelah 10 hari bursa harga naik ≥3% (skor bullish) atau turun ≥3% (skor bearish). Data hanya sekitar 5 bulan dan periodenya didominasi penurunan, jadi angka bearish sebagian besar mencerminkan arah pasar saat itu. Bandingkan dengan pembanding acak di atas. Ini bukan jaminan dan bukan rekomendasi beli/jual.</div>`;}
-
-/* ---- Uji SMA crossover (long only, biaya 0,3% pulang-pergi) ---- */
-function smaArr(a,n){const o=Array(a.length).fill(NaN);let s=0;for(let i=0;i<a.length;i++){s+=a[i];if(i>=n)s-=a[i-n];if(i>=n-1)o[i]=s/n;}return o;}
-function backtestSMA(f,sl,fee){
-  const by={};PRC.forEach(r=>(by[r.k]=by[r.k]||[]).push([r.d,r.c]));
-  const rets=[],base=[];let stocksOk=0;
-  for(const k in by){const a=by[k].sort((x,y)=>x[0]<y[0]?-1:1).filter(x=>x[1]>0).map(x=>x[1]);if(a.length<sl+5)continue;stocksOk++;
-    const F=smaArr(a,f),S=smaArr(a,sl);let inPos=false,entry=0;
-    for(let t=sl;t<a.length;t++){
-      const up=F[t]>S[t],prevUp=F[t-1]>S[t-1];
-      if(!inPos&&up&&!prevUp){inPos=true;entry=a[t];}
-      else if(inPos&&!up&&prevUp){inPos=false;rets.push(a[t]/entry-1-fee);}
-    }
-    if(inPos)rets.push(a.at(-1)/entry-1-fee);
-    for(let t=0;t+10<a.length;t++)base.push(a[t+10]/a[t]-1-fee);}
-  const w=rets.filter(x=>x>0).length,n=rets.length;
-  const avg=n?rets.reduce((x,y)=>x+y,0)/n*100:NaN;
-  const bw=base.filter(x=>x>0).length;
-  return{n,win:n?w/n*100:NaN,avg,stocksOk,baseWin:base.length?bw/base.length*100:NaN};}
-function renderSMA(){if(!PRC)return;const box=$('sma-box');if(!box)return;
-  const combos=[[20,50],[50,200]];const fee=0.003;
-  const rows=combos.map(([f,sl])=>{if(!PRC.length)return'';
-    const maxLen=Math.max(...Object.values(PRC.reduce((m,r)=>{m[r.k]=(m[r.k]||0)+1;return m;},{})));
-    if(maxLen<sl+5)return`<div class="nm"><b>SMA ${f}/${sl}</b>: data belum cukup. Setiap saham di website baru menyimpan ${maxLen} hari, sedangkan SMA ${sl} butuh minimal ${sl+5}.</div>`;
-    const r=backtestSMA(f,sl,fee);
-    return`<div style="margin-top:8px"><b>SMA ${f}/${sl}</b> — ${r.n} trade dari ${r.stocksOk} saham · menang <b>${fmt(r.win,1)}%</b> · rata-rata per trade ${r.avg>0?'+':''}${fmt(r.avg,2)}% (setelah biaya) · pembanding acak: periode 10 hari yang naik setelah biaya = <b>${fmt(r.baseWin,1)}%</b></div>`;}).join('');
-  box.innerHTML=`<h3>Uji SMA crossover</h3><div class="nm" style="line-height:1.55">Beli saat SMA cepat memotong ke atas SMA lambat, jual saat memotong ke bawah. Biaya 0,3% pulang-pergi. Ini uji historis, bukan rekomendasi.</div>${rows}
-  <div class="nm" style="margin-top:8px;line-height:1.5">Data hanya sekitar 5 bulan, sehingga jumlah trade sedikit dan periodenya didominasi penurunan. Bandingkan dengan pembanding acak.</div>`;}
-
-/* ---- Uji per indikator (kejadian sinyal, 10 hari bursa, ≥3%) ---- */
-function indEvents(cl,h,l){
-  const r=rsiSeries(cl,14),md=macdA2(cl),F=smaArr(cl,20),S=smaArr(cl,50);
-  let st=null;if(h&&l){st=stochSeries(cl,h,l,5,3,3);}
-  const ev={rsiB:[],rsiS:[],macdB:[],macdS:[],stB:[],stS:[],smaB:[],smaS:[]};
-  for(let t=1;t<cl.length;t++){
-    if(isFinite(r[t])&&isFinite(r[t-1])){if(r[t-1]>=30&&r[t]<30)ev.rsiB.push(t);if(r[t-1]<=70&&r[t]>70)ev.rsiS.push(t);}
-    if(md[t]!=null&&md[t-1]!=null){if(md[t-1]<0&&md[t]>=0)ev.macdB.push(t);if(md[t-1]>0&&md[t]<=0)ev.macdS.push(t);}
-    if(st&&isFinite(st.K[t])&&isFinite(st.D[t])&&isFinite(st.K[t-1])&&isFinite(st.D[t-1])){
-      if(st.K[t-1]<=st.D[t-1]&&st.K[t]>st.D[t]&&Math.min(st.K[t],st.D[t])<20)ev.stB.push(t);
-      if(st.K[t-1]>=st.D[t-1]&&st.K[t]<st.D[t]&&Math.max(st.K[t],st.D[t])>80)ev.stS.push(t);}
-    if(isFinite(F[t])&&isFinite(S[t])&&isFinite(F[t-1])&&isFinite(S[t-1])){if(F[t-1]<=S[t-1]&&F[t]>S[t])ev.smaB.push(t);if(F[t-1]>=S[t-1]&&F[t]<S[t])ev.smaS.push(t);}
+/* ---- ANALISA: baik/buruk dari berita yang beredar (bukan indikator harga) ---- */
+const ANA_FEEDS={
+ etf:{"GN:ETF AS":[gnq("ETF stock market inflows outflows when:2d",'en')],"GN:ETF Sektor":[gnq("sector ETF OR \"S&P 500 ETF\" OR \"Nasdaq ETF\" when:1d",'en')],"GN:ETF Obligasi/Emas":[gnq("bond ETF OR gold ETF OR commodity ETF when:3d",'en')],"GN:ETF Leverage":[gnq("leveraged ETF OR inverse ETF when:3d",'en')],"GN:Bitcoin/Ether ETF":[gnq("bitcoin ETF OR ether ETF flows when:1d",'en')],"GN:ETF Indonesia":[gnq("ETF saham Indonesia OR reksa dana indeks BEI when:7d")],"GN:ETF Analisis":[gnq("best ETF to buy OR ETF outlook when:3d",'en')]},
+ geo:{"GN:Geopolitik Dunia":[gnq("geopolitics OR war OR military conflict when:1d",'en')],"GN:Sanksi/Dagang":[gnq("sanctions OR trade war OR tariffs diplomatic when:2d",'en')],"GN:Pemilu Dunia":[gnq("election results government OR president when:2d",'en')],"GN:PBB/NATO":[gnq("United Nations OR NATO OR diplomatic relations when:3d",'en')],"GN:Timur Tengah":[gnq("Middle East conflict OR Gaza OR Israel OR Iran when:1d",'en')],"GN:Rusia Ukraina":[gnq("Russia Ukraine war when:2d",'en')],"GN:Geopolitik ID":[gnq("geopolitik dunia OR konflik perang when:2d")],"GN:Politik Indonesia":[gnq("politik Indonesia OR pemerintah kebijakan when:2d")],"GN:Pemilu/DPR ID":[gnq("DPR OR presiden OR pilkada OR kebijakan pemerintah when:3d")]}
+};
+function anCats(){return{id:{nama:'Saham Indonesia',feeds:null},us:{nama:'Saham Amerika',feeds:NW_CATS.us.feeds},cr:{nama:'Crypto',feeds:NW_CATS.cr.feeds},etf:{nama:'ETF',feeds:ANA_FEEDS.etf},geo:{nama:'Geopolitik (dunia & lokal)',feeds:ANA_FEEDS.geo}};}
+let AN_CAT='id',AN_CACHE={},AN_T=null,AN_BUSY=false;
+async function anFetch(cat){
+  if(cat==='id'){
+    try{const r=await fetch(NEWS_URL,{cache:'no-store'});if(r.ok){const x=await r.json();if(x&&Array.isArray(x.items)&&x.items.length)return x;}}catch(e){}
+    return await nwFallback();
   }
-  return ev;}
-function macdA2(c){const m=emaA(c,12).map((x,i)=>x-emaA(c,26)[i]),sg=emaA(m,9);return m.map((x,i)=>i<8?null:x-sg[i]);}
-function backtestIndikator(){
-  const by={};PRC.forEach(r=>(by[r.k]=by[r.k]||[]).push([r.d,r.c]));
-  const ix={};if(HLD)HLD.dates.forEach((d,i)=>ix[d]=i);
-  const R={};const add=(key,ok)=>{R[key]=R[key]||{n:0,w:0};R[key].n++;if(ok)R[key].w++;};
-  for(const k in by){const a=by[k].sort((x,y)=>x[0]<y[0]?-1:1).filter(x=>x[1]>0);if(a.length<60)continue;const cl=a.map(x=>x[1]);
-    let h=null,l=null;if(HLD&&HLD.high&&HLD.high[k]){const hh=a.map(x=>{const i=ix[x[0]];return i!=null?HLD.high[k][i]:null;}),ll=a.map(x=>{const i=ix[x[0]];return i!=null?HLD.low[k][i]:null;});if(!hh.some(x=>x==null)&&!ll.some(x=>x==null)){h=hh;l=ll;}}
-    const ev=indEvents(cl,h,l);
-    for(const key in ev){const bull=key.endsWith('B');ev[key].forEach(t=>{if(t+10>=cl.length)return;const r=cl[t+10]/cl[t]-1;add(key,bull?r>=0.03:r<=-0.03);});}}
-  return R;}
-let IND=null;
-function renderIndikator(){if(!PRC)return;const box=$('ind-box');if(!box)return;
-  if(!IND)IND=backtestIndikator();
-  const L={rsiB:'RSI keluar dari jenuh jual (<30) — beli',rsiS:'RSI masuk jenuh beli (>70) — jual',macdB:'MACD histogram berbalik positif — beli',macdS:'MACD histogram berbalik negatif — jual',stB:'Stochastic golden cross di area oversold — beli',stS:'Stochastic death cross di area overbought — jual',smaB:'MA20 memotong ke atas MA50 — beli',smaS:'MA20 memotong ke bawah MA50 — jual'};
-  const rows=Object.keys(L).map(k=>{const g=IND[k];if(!g||!g.n)return`<tr><td>${L[k]}</td><td colspan="2">belum ada kejadian</td></tr>`;
-    const pc=Math.round(g.w/g.n*100),bl=k.endsWith('B');
-    return`<tr><td>${L[k]}</td><td><b>${pc}%</b></td><td>${g.n}</td></tr>`;}).join('');
-  box.innerHTML=`<h3>Uji per indikator</h3>
-   <div class="nm" style="line-height:1.55">Setiap kejadian sinyal diukur: beli berhasil jika 10 hari bursa kemudian harga naik ≥3%, jual berhasil jika turun ≥3%. Pembanding acak untuk semua hari: naik ≥3% = 19%, turun ≥3% = 53%. Pola harmonik diukur di tab Harmonik.</div>
-   <div style="overflow-x:auto;margin-top:8px"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th style="text-align:left">Sinyal</th><th>Berhasil</th><th>Kasus</th></tr>${rows}</table></div>
-   <div class="nm" style="margin-top:8px">Data hanya sekitar 5 bulan. Kasus yang sedikit belum bisa dijadikan kesimpulan.</div>`;}
-function renderAnalisa(){if(!PRC)return;
-  const by={};PRC.forEach(r=>(by[r.k]=by[r.k]||[]).push([r.d,r.c]));
-  const q=($('an-q').value||'').trim().toUpperCase();
-  const rows=[];
-  for(const k in by){if(q&&!k.includes(q))continue;const a=by[k].sort((x,y)=>x[0]<y[0]?-1:1).filter(x=>x[1]>0).map(x=>x[1]);if(a.length<60)continue;
-    const srt=by[k].sort((x,y)=>x[0]<y[0]?-1:1).filter(x=>x[1]>0);const d=srt.map(x=>x[0]);
-    let hl=null;if(HLD&&HLD.high&&HLD.high[k]){const ix={};HLD.dates.forEach((dd,i)=>ix[dd]=i);const ha=[],la=[];d.forEach(dd=>{const i=ix[dd];ha.push(i!=null?HLD.high[k][i]:null);la.push(i!=null?HLD.low[k][i]:null);});hl={h:ha,l:la};}
-    const core=analisaCore(k,a,hl),last=a.at(-1);const seg=a.slice(-10);
-    const lows=hl&&hl.l?hl.l.slice(-10).filter(x=>x!=null):[];const sw=lows.length?Math.min(...lows):Math.min(...seg);
-    const stop=sw*0.99,risk=last-stop,target=last+2*risk;
-    rows.push({...core,v:VAL?VAL[k]||0:0,d:d.at(-1),stop,target,risk,rr:risk>0?2:0});}
-  rows.sort((x,y)=>y.v-x.v);
-  const card=r=>`<div class="card rcard" style="margin-bottom:10px"><div class="rt"><div class="tk">${esc(r.name)}</div><div class="nm">${fmt(r.last,0)}</div></div>
-    <div class="nm" style="margin:4px 0"><b>${r.kes}</b> · ${r.tren}</div>
-    <div class="nm" style="line-height:1.6">Kelebihan: ${r.pos.join(', ')||'–'}<br>Kekhawatiran: ${r.neg.join(', ')||'–'}</div>
-    ${r.kes.startsWith('🟢')&&r.risk>0?`<div class="nm" style="line-height:1.6;margin-top:6px;border-top:1px solid var(--bd);padding-top:6px">Contoh pengaturan risiko: stop loss <b>${fmt(r.stop,0)}</b> (di bawah harga terendah 10 hari, −1%) · target <b>${fmt(r.target,0)}</b> (risk-reward 1:2)</div>`:''}
-    <div class="nm" style="font-size:11px;margin-top:4px">Bukan rekomendasi. Atur ukuran posisi sesuai kemampuan Anda sendiri.</div></div>`;
-  $('an-stat').innerHTML=`${rows.length} emiten dianalisis (data s.d. ${tgl(rows.length?rows[0].d:'')}) · urut likuiditas`;
-  $('an-list').innerHTML=rows.slice(0,q?50:40).map(card).join('')||'<div class="empty">Tidak ada hasil.</div>';
-  // IHSG (indeks proksi)
-  const idx=proxyIndex();if(idx.length>60){const v=idx.map(x=>x.v);const r={name:'IHSG (proksi)',last:v.at(-1),r:0};
-    const core=analisaCore('IHSG (proksi)',v,null);
-    $('an-ihsg').innerHTML=`<h3>IHSG · indeks proksi</h3><div class="nm" style="margin-bottom:6px">Dihitung dari rata-rata saham likuid di website (bukan angka IHSG resmi).</div>
-      <div><b>${core.kes}</b> · ${core.tren}</div><div class="nm" style="line-height:1.6;margin-top:6px">Kelebihan: ${core.pos.join(', ')||'–'}<br>Kekhawatiran: ${core.neg.join(', ')||'–'}</div>`;}
-  else $('an-ihsg').innerHTML='<div class="nm">Data indeks proksi belum cukup.</div>';
-  renderAnalisaPasar();renderSMA();renderIndikator();}
-$('an-q').addEventListener('input',renderAnalisa);
+  return await nwFallback(anCats()[cat].feeds);
+}
+async function anLoad(cat,force){
+  if(AN_BUSY)return;
+  if(!force&&AN_CACHE[cat]&&Date.now()-AN_CACHE[cat].t<600000){anRender();return;}
+  if(!AN_CACHE[cat])$('an-list').innerHTML='<div class="nm">Memuat berita…</div>';
+  AN_BUSY=true;let j=null;try{j=await anFetch(cat);}catch(e){}
+  AN_BUSY=false;
+  if(AN_CAT!==cat)return;
+  if(!j||!j.items||!j.items.length){if(!AN_CACHE[cat])AN_CACHE[cat]={t:Date.now(),items:[],sumber:[]};anRender();return;}
+  const items=j.items.map(i=>({...i,c:nwKls(i.j+' '+(i.r||''))}));
+  AN_CACHE[cat]={t:Date.now(),items,sumber:j.sumber||[]};
+  anRender();
+}
+function anRender(){
+  if(AN_CAT!=='id'&&AN_CAT!=='us'&&AN_CAT!=='cr'&&AN_CAT!=='etf'&&AN_CAT!=='geo')return;
+  const d=AN_CACHE[AN_CAT];
+  if(!d){anLoad(AN_CAT);return;}
+  const items=d.items,nama=anCats()[AN_CAT].nama;
+  if(!items.length){$('an-list').innerHTML=`<div class="empty">Belum bisa mengambil berita untuk kategori ${esc(nama)}. Coba lagi sebentar lagi, atau periksa koneksi.</div>`;return;}
+  const cnt={b:0,k:0,n:0};items.forEach(i=>cnt[i.c]++);
+  const sig=cnt.b+cnt.k,mood=!sig?'⚪ belum jelas (kebanyakan netral)':cnt.b>=cnt.k*1.5?'🟢 cenderung positif':cnt.k>=cnt.b*1.5?'🔴 cenderung negatif':'⚪ campuran / tidak searah';
+  const h=c=>items.filter(i=>i.c===c).slice(0,8).map(i=>`<a class="box" href="${esc(i.u)}" target="_blank" rel="noopener" style="display:block;text-decoration:none;color:inherit;margin-bottom:8px;border-left:4px solid ${c==='b'?'#22c55e':'#ef4444'}">
+    <div class="nm">${esc(i.s)} · ${nwAgo(i.t)}</div><div style="font-weight:700;margin:3px 0">${esc(i.j)}</div>${i.r?`<div class="nm" style="line-height:1.5">${esc(i.r)}</div>`:''}</a>`).join('')||'<div class="nm">Tidak ada berita dengan nada ini di antara berita terbaru.</div>';
+  const ok=d.sumber.filter(s=>s.ok).length;
+  $('an-list').innerHTML=`
+   <div class="box"><h3>Ringkasan — ${esc(nama)}</h3>
+    <div style="line-height:1.6">Dari <b>${items.length}</b> berita terbaru: suasana pemberitaan saat ini <b>${mood}</b> (🟢 ${cnt.b} baik · 🔴 ${cnt.k} buruk · ⚪ ${cnt.n} netral).</div>
+    <div class="nm" style="margin-top:8px">Diperbarui ${nwAgo(d.t)} · ${ok} dari ${d.sumber.length} sumber berhasil dijangkau</div></div>
+   <div class="box"><b class="g">🟢 Kabar baik terbaru</b><div style="margin-top:10px">${h('b')}</div></div>
+   <div class="box"><b class="r">🔴 Kabar buruk terbaru</b><div style="margin-top:10px">${h('k')}</div></div>
+   <div class="nm" style="font-size:11px;padding:0 4px">Ringkasan dan penilaian baik/buruk dihitung otomatis dari kata kunci pada judul &amp; ringkasan berita (bukan ditulis analis/AI secara mendalam), jadi bisa meleset dan bisa berubah setiap saat mengikuti berita baru. Ini gambaran suasana pemberitaan hari ini saja — <b>bukan prediksi arah pasar</b> (apalagi untuk bertahun-tahun ke depan) dan bukan rekomendasi beli/jual.</div>`;
+}
+function anInit(){clearInterval(AN_T);anLoad(AN_CAT);AN_T=setInterval(()=>{if(!document.hidden&&document.querySelector('.tab.on')?.dataset.t==='analisa')anLoad(AN_CAT);},300000);}
+document.querySelectorAll('#an-cat button').forEach(b=>b.addEventListener('click',()=>{if(AN_CAT===b.dataset.ac)return;AN_CAT=b.dataset.ac;document.querySelectorAll('#an-cat button').forEach(x=>x.classList.toggle('on',x===b));anLoad(AN_CAT);}));
+
 
 /* ---- PAKAR: berita & kutipan terbaru yang menyebut nama (judul + tautan sumber) ---- */
 const PK_LIST=[['Prof Gema','"Prof Gema" saham OR IHSG'],['Andri Hakim','"Andri Hakim" saham OR IHSG'],['Hengky Adinata','"Hengky Adinata" saham OR IHSG'],['David Noah','"David Noah" saham OR IHSG'],['Arist MD','"Arist MD" saham OR IHSG'],['Ragnaray','Ragnaray saham OR IHSG']];
@@ -1824,7 +1724,7 @@ document.querySelectorAll('#n-cat button').forEach(b=>b.onclick=()=>{if(NW_CAT==
 document.querySelectorAll('#n-seg button').forEach(b=>b.onclick=()=>{NW_F=b.dataset.nf;document.querySelectorAll('#n-seg button').forEach(x=>x.classList.toggle('on',x===b));renderNews();});
 $('n-q').oninput=renderNews;
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===t));
-  document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t.dataset.t));store('idx_tab',t.dataset.t);newsTimer();liveTimer();document.body.classList.toggle('ch-active',t.dataset.t==='chart');if(t.dataset.t==='chart')chInit();if(t.dataset.t==='analisa')renderAnalisa();});
+  document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t.dataset.t));store('idx_tab',t.dataset.t);newsTimer();liveTimer();document.body.classList.toggle('ch-active',t.dataset.t==='chart');if(t.dataset.t==='chart')chInit();if(t.dataset.t==='analisa')anInit();});
 // unit select must exist for parseBroker at init
 $('m-help').innerHTML=HELP.broker.h;
 buildFilters();drawChips();
@@ -1862,48 +1762,6 @@ async function loadAuto(){
   }
 }
 loadAuto().then(()=>{renderCari();renderAkum();});
-
-/* ===== Sinyal harian: peluang naik keesokan hari dari data historis website ===== */
-let HR_STAT=null;
-function hrStats(){
-  if(HR_STAT)return HR_STAT;
-  const by={};PRC.forEach(r=>(by[r.k]=by[r.k]||[]).push([r.d,r.c]));
-  const B={};let tot=0,up=0;
-  const keys=Object.keys(by).filter(k=>by[k].length>=80).sort((x,y)=>(VAL?(VAL[y]||0)-(VAL[x]||0):0)).slice(0,150);
-  for(const k of keys){const a=by[k].sort((x,y)=>x[0]<y[0]?-1:1).filter(x=>x[1]>0);if(a.length<80)continue;
-    const cl=a.map(x=>x[1]);
-    for(let t=60;t<cl.length-1;t++){
-      const sc=skorGabung(cl.slice(t-59,t+1));const ret=(cl[t+1]/cl[t]-1)*100;
-      const g=B[sc]=B[sc]||{n:0,w:0,w1:0,sum:0};g.n++;g.sum+=ret;if(ret>0)g.w++;if(ret>=1)g.w1++;tot++;if(ret>0)up++;}}
-  HR_STAT={B,base:tot?up/tot*100:NaN,tot,n:keys.length};return HR_STAT;}
-function renderHarian(){
-  if(!PRC)return;
-  const st=hrStats();
-  const thr=Math.max(0,Math.min(100,num($('hr-thr')?$('hr-thr').value:70)||70));
-  const by={};PRC.forEach(r=>(by[r.k]=by[r.k]||[]).push([r.d,r.c]));
-  const rows=[];
-  for(const k in by){const a=by[k].sort((x,y)=>x[0]<y[0]?-1:1).filter(x=>x[1]>0);if(a.length<80)continue;
-    const cl=a.map(x=>x[1]),last=cl.at(-1),sc=skorGabung(cl.slice(-60)),g=st.B[sc];if(!g||g.n<200)continue;
-    rows.push({k,sc,last,p:g.w/g.n*100,p1:g.w1/g.n*100,avg:g.sum/g.n,n:g.n,d:a.at(-1)[0]});}
-  const lolos=rows.filter(r=>r.p>=thr).sort((x,y)=>y.p-x.p);
-  const best=rows.length?Math.max(...rows.map(r=>r.p)):NaN;
-  const txt=lolos.length
-    ?`${lolos.length} saham memenuhi peluang ≥ ${thr}%.`
-    :`Tidak ada saham yang memenuhi peluang ≥ ${thr}%. Peluang tertinggi dari semua kelompok sinyal di data website ini hanya ${fmt(best,1)}%.`;
-  const card=r=>`<div class="card rcard" style="margin-bottom:8px"><div class="rt"><div class="tk">${esc(r.k)}</div><div class="nm">Rp ${fmt(r.last,0)}</div></div>
-    <div class="nm" style="line-height:1.6">Peluang naik keesokan hari: <b>${fmt(r.p,1)}%</b> · naik ≥1%: <b>${fmt(r.p1,1)}%</b><br>
-    Rata-rata perubahan kelompok ini: <b class="${r.avg>=0?'g':'r'}">${r.avg>=0?'+':''}${fmt(r.avg,2)}%</b> (≈ Rp ${fmt(r.last*r.avg/100,0)} per saham)</div></div>`;
-  $('hr-box').innerHTML=`<h3>Sinyal naik hari berikutnya</h3>
-    <div class="nm" style="line-height:1.6">Peluang diambil dari ${fmt(st.tot,0)} kejadian harian pada ${st.n} saham paling likuid di website ini, untuk skor sinyal yang sama. Peluang naik rata-rata semua hari hanya ${fmt(st.base,1)}%, jadi angka di atas 50% pun belum tentu berarti ada keunggulan.</div>
-    <div class="row" style="gap:8px;margin:8px 0;flex-wrap:wrap"><label class="nm">Batas peluang (%) <input type="number" id="hr-thr" value="${thr}" min="0" max="100" style="width:90px"></label></div>
-    <div class="nm" style="font-weight:700;margin-bottom:8px">${esc(txt)}</div>
-    ${lolos.slice(0,20).map(card).join('')}
-    <div class="nm" style="font-size:11px;margin-top:6px">Ini bukan prediksi dan bukan rekomendasi beli/jual. Data historis tidak menjamin hasil hari ini.</div>`;
-  const inp=$('hr-thr');if(inp)inp.addEventListener('change',renderHarian,{once:true});
-}
-
-const _renderAnalisaBase=renderAnalisa;
-renderAnalisa=function(){_renderAnalisaBase();try{renderHarian()}catch(e){console.error(e)}};
 
 /* ---- Menu Tech & AI: membuka tab Berita pada kategori Tech & AI ---- */
 document.querySelector('nav.tabs').addEventListener('click',e=>{const t=e.target.closest('.tab');if(!t||t.dataset.t!=='news')return;
