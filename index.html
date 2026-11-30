@@ -466,6 +466,7 @@ body.menu-open #menubg{display:block;position:fixed;inset:0;z-index:55;backgroun
     <button class="tab" data-t="pakar">🧠 Pakar</button>
     <button class="tab" data-t="meme">😂 Meme Indo</button>
     <button class="tab" data-t="fund">📊 Fundamental</button>
+    <button class="tab" data-t="cmp">🧮 Compounding</button>
   </nav>
 
 <main>
@@ -664,6 +665,25 @@ body.menu-open #menubg{display:block;position:fixed;inset:0;z-index:55;backgroun
     <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px" id="ch-quick"></div>
   </div>
   <div class="box" id="ch-box" style="padding:0;overflow:hidden;position:relative"><button id="ch-full" class="btn" style="position:absolute;top:8px;right:8px;z-index:5;padding:6px 10px;font-size:12px">⛶ Layar penuh</button><div id="ch-wrap" style="height:560px;width:100%"></div></div>
+</section>
+
+<section class="pane" id="p-cmp">
+  <div class="box"><h3>Kalkulator compounding (bunga berbunga)</h3>
+    <div class="nm" style="line-height:1.55">Hitung perkiraan nilai investasi Anda jika untungnya terus diputar kembali (compounding). Hasilnya hanya proyeksi matematika, bukan jaminan atau prediksi return saham.</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:10px">
+      <label class="nm">Modal awal (Rp)<br><input type="number" id="cm-awal" value="10000000" min="0" style="width:170px"></label>
+      <label class="nm">Setoran rutin (Rp)<br><input type="number" id="cm-rutin" value="500000" min="0" style="width:150px"></label>
+      <label class="nm">Frekuensi setoran<br><select id="cm-fre" style="width:130px"><option value="12">Bulanan</option><option value="4">Per triwulan</option><option value="1">Tahunan</option><option value="0">Tidak ada</option></select></label>
+    </div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:10px">
+      <label class="nm">Return per tahun (%)<br><input type="number" id="cm-ret" value="10" step="0.1" style="width:120px"></label>
+      <label class="nm">Lama investasi (tahun)<br><input type="number" id="cm-thn" value="10" min="1" max="60" style="width:120px"></label>
+      <label class="nm">Majemuk per<br><select id="cm-maj" style="width:130px"><option value="12">Bulan</option><option value="1">Tahun</option><option value="365">Hari</option></select></label>
+    </div>
+    <button id="cm-go" type="button" style="margin-top:10px">Hitung</button>
+  </div>
+  <div id="cm-out"></div>
+  <div class="box nm" style="line-height:1.55">Return saham naik-turun tiap tahun, tidak tetap seperti deposito. Kalkulator ini memakai return rata-rata yang Anda isi sendiri untuk tiap tahun, sehingga hasilnya adalah skenario perkiraan, bukan kepastian. Pajak dan biaya transaksi belum dihitung.</div>
 </section>
 
 <section class="pane" id="p-fund">
@@ -1937,6 +1957,39 @@ $('mm-q').addEventListener('input',mmRender);
 try{$('mm-media').checked=localStorage.getItem('idx_mmmedia')!=='0';}catch(e){}
 $('mm-media').addEventListener('change',()=>{store('idx_mmmedia',$('mm-media').checked?'1':'0');mmRender();});
 if(document.querySelector('.tab.on')?.dataset.t==='meme')liveTimer();
+
+/* ===== Kalkulator compounding ===== */
+function cmRun(){
+  const awal=Math.max(0,num($('cm-awal').value)||0);
+  const rutin=Math.max(0,num($('cm-rutin').value)||0);
+  const fre=num($('cm-fre').value)||0;
+  const ret=num($('cm-ret').value)||0;
+  const thn=Math.max(1,Math.round(num($('cm-thn').value)||1));
+  const maj=num($('cm-maj').value)||12;
+  const nStep=maj*thn;
+  const rStep=Math.pow(1+ret/100,1/maj)-1;
+  const depositEvery=fre>0?Math.round(maj/fre):0;
+  let saldo=awal,totalSetor=awal;
+  const seri=[{t:0,saldo}];
+  for(let i=1;i<=nStep;i++){
+    saldo*=(1+rStep);
+    if(depositEvery>0&&i%depositEvery===0){saldo+=rutin;totalSetor+=rutin;}
+    if(i%maj===0)seri.push({t:i/maj,saldo});
+  }
+  const untung=saldo-totalSetor;
+  const rows=seri.map(p=>`<tr><td style="text-align:center">${p.t}</td><td style="text-align:right">Rp ${fmt(p.saldo,0)}</td></tr>`).join('');
+  $('cm-out').innerHTML=`<div class="box">
+    <div class="row" style="gap:16px;flex-wrap:wrap">
+      <div><div class="nm">Total setoran</div><div style="font-weight:800;font-size:18px">Rp ${fmt(totalSetor,0)}</div></div>
+      <div><div class="nm">Hasil akhir</div><div style="font-weight:800;font-size:18px" class="g">Rp ${fmt(saldo,0)}</div></div>
+      <div><div class="nm">Keuntungan</div><div style="font-weight:800;font-size:18px" class="${untung>=0?'g':'r'}">Rp ${fmt(untung,0)} (${fmt(totalSetor>0?untung/totalSetor*100:0,1)}%)</div></div>
+    </div>
+    <div class="nm" style="margin-top:10px;line-height:1.5">Memakai return tetap ${fmt(ret,1)}%/tahun, dimajemukkan tiap ${maj===12?'bulan':maj===1?'tahun':'hari'}${depositEvery>0?`, setoran tiap ${fre===12?'bulan':fre===4?'triwulan':'tahun'}`:''}.</div>
+    <div style="overflow-x:auto;margin-top:10px"><table style="width:100%;font-size:13px;border-collapse:collapse">
+      <tr><th>Tahun</th><th>Perkiraan saldo</th></tr>${rows}</table></div></div>`;
+}
+$('cm-go').addEventListener('click',cmRun);
+document.querySelectorAll('nav.tabs .tab[data-t="cmp"]').forEach(t=>t.addEventListener('click',()=>{if(!$('cm-out').innerHTML)cmRun();}));
 </script>
 </body>
 </html>
