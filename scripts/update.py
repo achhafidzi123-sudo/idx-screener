@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -325,7 +326,7 @@ SPG MET JCI ECL DLR TRV GWW HLT GD BK PAYX AMP D URI VLO NEM O KMI PSX MPC OKE P
 HPQ IDXX CPRT ALL MNST A CTVA KHC DOW RCL VST CMI EXC KMB OTIS AME DHI YUM SRE FANG LHX
 GEHC FAST BKR LEN PWR KR ODFL VRSK AEP DD EW CSGP DFS PEG HWM EA FICO ETR CBRE ROST IQV
 BIIB HES ANSS VLTO MPWR EBAY TROW XEL WAB CAH ZBH MLM HPE GLW VMC CHTR TSCO EXR IR WTW ON
-WEC ES MTD IT STZ RJF FITB DXCM SYY GPN ULTA HBAN TYL GRMB STE HUM CNC BALL K DOV MKC HIG
+WEC ES MTD IT STZ RJF FITB DXCM SYY GPN ULTA HBAN TYL GRMN STE HUM CNC BALL K DOV MKC HIG
 """.split()))
 
 # ETF populer & utama (indeks, sektor, komoditas, obligasi, internasional, leveraged, dividen).
@@ -344,10 +345,19 @@ BITO ETHE GBTC
 """.split()))
 
 
+# Kata kunci nama yang hampir pasti bukan koin yang diperdagangkan di Yahoo Finance: stablecoin,
+# aset dunia nyata (RWA) yang ditokenkan, poin/airdrop, dan produk terstruktur -- CoinGecko mencatat
+# "kapitalisasi pasar"-nya tapi Yahoo tidak punya pasangan harganya.
+CR_SKIP_NAME = re.compile(
+    r"usd|dollar|treasury|bill\b|t-bill|tokeniz|points?\b|staked|wrapped|bridged|pegged|"
+    r"stablecoin|liquid staking|restak|vault|fund\b|note\b", re.I)
+CR_SKIP_SYM = re.compile(r"^PC\d+$")  # kode produk terstruktur CoinGecko, mis. PC0000015
+
+
 def crypto_universe():
     """Top ~250 koin kripto berdasarkan kapitalisasi pasar dari CoinGecko (gratis, tanpa kunci API),
-    diambil ulang setiap kali robot jalan. Ini mendekati "semua" koin yang relevan; ribuan koin
-    sepi/mati lainnya tidak tercakup karena tidak likuid di Yahoo Finance."""
+    diambil ulang setiap kali robot jalan. Ini mendekati "semua" koin yang relevan dan diperdagangkan;
+    stablecoin, aset RWA yang ditokenkan, dan token poin disaring karena tidak ada di Yahoo Finance."""
     out = {}
     try:
         for page in (1, 2):
@@ -358,15 +368,16 @@ def crypto_universe():
             r.raise_for_status()
             for c in r.json():
                 sym = str(c.get("symbol", "")).upper().strip()
-                if not sym or not sym.isalnum():
+                nama_c = str(c.get("name", ""))
+                if not sym or not sym.isalnum() or CR_SKIP_SYM.match(sym) or CR_SKIP_NAME.search(nama_c):
                     continue
-                out[f"{sym}-USD"] = c.get("name", sym)
+                out[f"{sym}-USD"] = nama_c or sym
             time.sleep(2)
     except Exception as e:  # noqa: BLE001
         log(f"  CoinGecko gagal ({e}), pakai daftar cadangan koin populer.")
     if len(out) < 20:
-        fallback = ("BTC ETH USDT BNB SOL XRP USDC DOGE ADA TRX AVAX SHIB TON LINK DOT BCH "
-                    "NEAR LTC MATIC ICP UNI LEO KAS DAI ETC XLM").split()
+        fallback = ("BTC ETH BNB SOL XRP DOGE ADA TRX AVAX SHIB TON LINK DOT BCH "
+                    "NEAR LTC ICP LEO KAS ETC XLM").split()
         out = {f"{s}-USD": s for s in fallback}
     return out
 
@@ -430,9 +441,37 @@ def get_prices_global():
     tickers = sorted(mkt)
     hl_store = {}
     series = prices_yfinance_generic(tickers, hl_store)
+    missing = [c for c in tickers if c not in series]
+    if missing:
+        log(f"  {len(missing)} kode belum berhasil, dicoba ulang satu per satu…")
+        for k in range(0, len(missing), 20):
+            chunk = missing[k:k + 20]
+            s2 = prices_yfinance_generic(chunk, hl_store)
+            series.update(s2)
+            time.sleep(1)
+        still = [c for c in missing if c not in series]
+        log(f"  Setelah dicoba ulang: {len(missing) - len(still)} berhasil tambahan, {len(still)} benar-benar tidak ada di Yahoo Finance")
     if not series:
         log("  GAGAL mengambil data global, file lama tidak diubah.")
         return
+    # Gabungkan dengan file lama: kode yang hari ini gagal total tapi dulu pernah berhasil tetap dipertahankan,
+    # jadi satu kali gangguan jaringan Yahoo tidak langsung menghapus kode itu dari daftar.
+    old_g = read_json(DATA / "prices_global.json", {})
+    for c, closes in (old_g.get("close") or {}).items():
+        if c not in mkt or c in series:
+            continue
+        od = old_g.get("dates") or []
+        vols = (old_g.get("vol") or {}).get(c) or [0] * len(closes)
+        highs = (old_g.get("high") or {}).get(c) or [None] * len(closes)
+        lows = (old_g.get("low") or {}).get(c) or [None] * len(closes)
+        s = {}
+        for i, d in enumerate(od):
+            if i < len(closes) and closes[i] is not None:
+                s[d] = (closes[i], int(vols[i] or 0) if i < len(vols) else 0)
+                if i < len(highs) and i < len(lows) and highs[i] is not None and lows[i] is not None:
+                    hl_store.setdefault(c, {})[d] = (highs[i], lows[i])
+        if s:
+            series[c] = s
     count = {}
     for s in series.values():
         for d in s:
