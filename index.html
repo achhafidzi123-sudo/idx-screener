@@ -438,8 +438,8 @@ body.menu-open #menubg{display:block;position:fixed;inset:0;z-index:55;backgroun
   .menu-btn{height:38px;padding:0 10px;font-size:14px}
   .brand>.themebtn{width:34px;height:34px}
 }
-#r-mkt button,#s-mkt button{padding:7px 12px;border-radius:999px;border:1px solid var(--bd);background:var(--card);color:inherit;font:inherit;font-weight:700;cursor:pointer}
-#r-mkt button.on,#s-mkt button.on{background:var(--bl);border-color:var(--bl);color:#fff}
+#r-mkt button,#s-mkt button,#h-mkt button{padding:7px 12px;border-radius:999px;border:1px solid var(--bd);background:var(--card);color:inherit;font:inherit;font-weight:700;cursor:pointer}
+#r-mkt button.on,#s-mkt button.on,#h-mkt button.on{background:var(--bl);border-color:var(--bl);color:#fff}
 </style>
 </head>
 <body>
@@ -563,6 +563,10 @@ body.menu-open #menubg{display:block;position:fixed;inset:0;z-index:55;backgroun
 
 <!-- ================= FUNDAMENTAL ================= -->
 <section class="pane" id="p-harm">
+  <div class="box">
+    <div class="row" id="h-mkt" style="gap:6px;flex-wrap:wrap"></div>
+    <div class="nm" id="h-mktnote" style="margin-top:8px;line-height:1.5"></div>
+  </div>
   <div class="box" id="h-box">
     <h3>Kriteria pola harmonik</h3>
     <div class="fgrid">
@@ -573,7 +577,7 @@ body.menu-open #menubg{display:block;position:fixed;inset:0;z-index:55;backgroun
       <div class="f"><label>Toleransi rasio (%)</label><input id="h-tol" inputmode="decimal" value="8"></div>
       <div class="f"><label>Jarak "mendekati" PRZ (%)</label><input id="h-prox" inputmode="decimal" value="3"></div>
       <div class="f"><label>Titik D terbentuk dalam … hari</label><input id="h-days" inputmode="numeric" value="10"></div>
-      <div class="f"><label>Min. nilai transaksi/hari (Rp miliar)</label><input id="h-val" inputmode="decimal" value="1"></div>
+      <div class="f"><label id="h-val-lbl">Min. nilai transaksi/hari (Rp miliar)</label><input id="h-val" inputmode="decimal" value="1"></div>
       <div class="f"><label>Min. peluang historis (%)</label><input id="h-pl" inputmode="numeric" placeholder="mis. 55"></div>
       <div class="f"><label>Urutkan</label><select id="h-sort"><option value="val">Nilai transaksi</option><option value="pl">Peluang historis</option><option value="sk">Kecocokan</option></select></div>
       <div class="f"><label>Cari saham</label><input id="h-q" type="search" placeholder="Kode…"></div>
@@ -904,22 +908,24 @@ function mktNote(){
 async function mktSwitch(sel){
   MKT_SEL=sel;
   document.querySelectorAll('#r-mkt button,#s-mkt button').forEach(b=>b.classList.toggle('on',b.dataset.mkt===sel));
-  $('r-val-lbl').textContent=sel==='id'?'Min. nilai transaksi/hari (Rp miliar)':'Min. nilai transaksi/hari (US$ juta)';
-  $('s-val-lbl').textContent=$('r-val-lbl').textContent;
-  if(sel==='id'){PRC=PRC_ID;VAL=VAL_ID;HLD=HLD_ID;$('r-mktnote').innerHTML=mktNote();$('s-mktnote').innerHTML=mktNote();renderRSI();renderStoch();return;}
-  $('r-mktnote').innerHTML='Memuat data…';$('s-mktnote').innerHTML='Memuat data…';
+  const valLbl=sel==='id'?'Min. nilai transaksi/hari (Rp miliar)':'Min. nilai transaksi/hari (US$ juta)';
+  $('r-val-lbl').textContent=valLbl;$('s-val-lbl').textContent=valLbl;$('h-val-lbl').textContent=valLbl;
+  const setNote=html=>{$('r-mktnote').innerHTML=html;$('s-mktnote').innerHTML=html;$('h-mktnote').innerHTML=html;};
+  const rerender=()=>{renderRSI();renderStoch();try{renderHarm()}catch(e){}};
+  if(sel==='id'){PRC=PRC_ID;VAL=VAL_ID;HLD=HLD_ID;setNote(mktNote());rerender();return;}
+  setNote('Memuat data…');
   const g=await loadGlobal();
   if(MKT_SEL!==sel)return; // pengguna sudah pindah lagi sebelum data selesai dimuat
-  if(!g||!g.dates){$('r-mktnote').innerHTML='Data pasar ini belum tersedia. Robot akan mengisinya pada pembaruan berikutnya.';$('s-mktnote').innerHTML=$('r-mktnote').innerHTML;PRC=[];VAL={};HLD=null;renderRSI();renderStoch();return;}
+  if(!g||!g.dates){setNote('Data pasar ini belum tersedia. Robot akan mengisinya pada pembaruan berikutnya.');PRC=[];VAL={};HLD=null;rerender();return;}
   const codes=Object.keys(g.mkt||{}).filter(k=>g.mkt[k]===sel);
   const rows=[];codes.forEach(k=>{(g.close[k]||[]).forEach((c,i)=>{if(c!=null)rows.push({k,d:g.dates[i],c});});});
   PRC=rows;VAL={};codes.forEach(k=>{if(g.value5d&&g.value5d[k]!=null)VAL[k]=g.value5d[k];});
   HLD={dates:g.dates,high:Object.fromEntries(codes.map(k=>[k,g.high[k]])),low:Object.fromEntries(codes.map(k=>[k,g.low[k]]))};
-  $('r-mktnote').innerHTML=mktNote();$('s-mktnote').innerHTML=mktNote();renderRSI();renderStoch();
+  setNote(mktNote());rerender();
 }
-function mktButtons(){const html=MKT_LIST.map(([k,n])=>`<button type="button" data-mkt="${k}" class="${k==='id'?'on':''}">${n}</button>`).join('');$('r-mkt').innerHTML=html;$('s-mkt').innerHTML=html;
-  document.querySelectorAll('#r-mkt button,#s-mkt button').forEach(b=>b.addEventListener('click',()=>mktSwitch(b.dataset.mkt)));
-  $('r-mktnote').innerHTML=mktNote();$('s-mktnote').innerHTML=mktNote();}
+function mktButtons(){const html=MKT_LIST.map(([k,n])=>`<button type="button" data-mkt="${k}" class="${k==='id'?'on':''}">${n}</button>`).join('');$('r-mkt').innerHTML=html;$('s-mkt').innerHTML=html;$('h-mkt').innerHTML=html;
+  document.querySelectorAll('#r-mkt button,#s-mkt button,#h-mkt button').forEach(b=>b.addEventListener('click',()=>mktSwitch(b.dataset.mkt)));
+  const n0=mktNote();$('r-mktnote').innerHTML=n0;$('s-mktnote').innerHTML=n0;$('h-mktnote').innerHTML=n0;}
 mktButtons();
 function parsePrice(txt){const{h,rows}=splitCSV(txt);
   const c={d:col(h,['tanggal','date','tgl']),k:col(h,['kode','ticker','saham','emiten','stock']),cl:col(h,['close','penutupan','harga','last'])};
@@ -1116,7 +1122,7 @@ function renderHarm(){if(!PRC||!$('h-list'))return;
   if(HCsrc!==PRC){const by={};PRC.forEach(r=>(by[r.k]=by[r.k]||[]).push([r.d,r.c]));HC={};
     for(const k in by){const a=by[k].sort((x,y)=>x[0]<y[0]?-1:1);HC[k]=a.map(x=>x[1]);}HCsrc=PRC;}
   const o={zz:(num($('h-zz').value)||6)/100,tol:(num($('h-tol').value)||8)/100,prox:(num($('h-prox').value)||3)/100,days:parseInt($('h-days').value)||10,pat:$('h-pat').value};
-  const minPl=num($('h-pl').value)||0,minVal=(num($('h-val').value)||0)*1e9,q=$('h-q').value.trim().toUpperCase(),dirF=$('h-dir').value,stF=$('h-st').value;
+  const minPl=num($('h-pl').value)||0,minVal=(num($('h-val').value)||0)*(MKT_SEL==='id'?1e9:1e6),q=$('h-q').value.trim().toUpperCase(),dirF=$('h-dir').value,stF=$('h-st').value;
   let res=[];const BTR=hBacktest(o);
   for(const k in HC){if(q&&!k.includes(q))continue;if(VAL&&minVal>0&&k in VAL&&VAL[k]<minVal)continue;
     const cl=HC[k];if(cl.length<40)continue;
@@ -1129,11 +1135,11 @@ function renderHarm(){if(!PRC||!$('h-list'))return;
   $('h-list').innerHTML=res.length?res.slice(0,300).map(r=>`<div class="card hcard"><div class="tk">${esc(r.k)} <span class="hb ${r.bull?'g':'r'}">${r.bull?'▲ Bullish':'▼ Bearish'}</span></div>
     <div class="nm">${esc(r.n)}${r.v?'*':''} · ${ST[r.st]}</div>${harmSvg(r,r.L)}
     <div class="hdesc"><b>Pola ${esc(r.n)} ${r.bull?'bullish':'bearish'}</b> — ${esc(HDESC[r.n]||'')}<br>Terukur: ${esc(r.rt||'')}<br>${r.st==='done'?'D terukur: '+esc(r.dt||''):'Target D: '+esc(r.dt||'')}<br><i>${HST[r.st]} ${r.bull?'Potensi pantulan naik dari zona D.':'Potensi turun dari zona D.'}</i></div>
-    <div class="rr"><small>Harga kini</small><b>Rp ${fmt(r.now,0)}</b></div>
-    <div class="rr"><small>Zona PRZ (D)</small><b>${fmt(r.prz[0],0)} – ${fmt(r.prz[1],0)}</b></div>
+    <div class="rr"><small>Harga kini</small><b>${priceFmt(r.now)}</b></div>
+    <div class="rr"><small>Zona PRZ (D)</small><b>${priceFmt(r.prz[0])} – ${priceFmt(r.prz[1])}</b></div>
     <div class="rr"><small>Kecocokan</small><b>${Math.round(r.sk*100)}%</b></div>
     ${hPeluang(r,BTR)}
-    ${VAL&&isFinite(VAL[r.k])?`<div class="rr"><small>Nilai 5h</small><b>Rp ${rupiah(VAL[r.k])}</b></div>`:''}</div>`).join('')
+    ${VAL&&isFinite(VAL[r.k])?`<div class="rr"><small>Nilai 5h</small><b>${valFmt(VAL[r.k])}</b></div>`:''}</div>`).join('')
     :`<div class="empty">Belum ada saham yang cocok. Coba perbesar toleransi, kecilkan ayunan zigzag, atau ubah filter.</div>`;}
 ['h-zz','h-tol','h-prox','h-days','h-val','h-q','h-pat','h-dir','h-st','h-pl','h-sort'].forEach(id=>$(id)&&$(id).addEventListener('input',renderHarm));
 
