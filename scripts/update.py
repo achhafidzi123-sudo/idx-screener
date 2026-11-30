@@ -308,6 +308,156 @@ def get_prices(session, codes):
 
 
 # --------------------------------------------------------------------------------------
+# 2b. HARGA GLOBAL: saham Amerika, ETF, Crypto (untuk RSI & Stochastic lintas pasar)
+# --------------------------------------------------------------------------------------
+# Saham Amerika: S&P 500 + Nasdaq-100 (gabungan, tanpa duplikat). Bukan "semua" saham AS secara
+# harfiah (NYSE+NASDAQ ada >6000 kode, sebagian besar tidak likuid/receh) -- ini mencakup
+# praktis seluruh saham AS yang relevan dan punya volume transaksi berarti.
+US_STOCKS = sorted(set("""
+AAPL MSFT NVDA GOOGL GOOG AMZN META AVGO TSLA BRK-B LLY WMT JPM V MA UNH XOM ORCL COST PG
+NFLX HD JNJ ABBV BAC KO CRM CVX AMD TMUS PM MRK ADBE PEP LIN ACN CSCO MCD WFC IBM NOW GE
+AXP TXN PLTR ABT DIS VZ MS ISRG QCOM INTU CAT AMGN PFE NEE RTX DHR UBER BKNG T CMCSA UNP
+LOW SPGI SCHW HON AMAT GS BLK ETN PGR TJX KKR BSX C SYK VRTX PANW ADP ANET BA MU GILD DE
+LRCX MDT COP ADI SBUX FI MMC CB KLAC NKE SO ICE MO CI PLD WM DUK EQIX ELV CME APH SHW ZTS
+PYPL CDNS TT CL AON MDLZ CTAS WELL MCK ITW CEG MCO ORLY APD EOG USB CMG PNC SNPS NXPI MAR
+HCA TDG RSG FTNT MSI PSA EMR REGN AJG CSX NSC FDX ROP TGT WMB AFL CARR SLB AZO TFC PCAR
+SPG MET JCI ECL DLR TRV GWW HLT GD BK PAYX AMP D URI VLO NEM O KMI PSX MPC OKE PRU KDP
+HPQ IDXX CPRT ALL MNST A CTVA KHC DOW RCL VST CMI EXC KMB OTIS AME DHI YUM SRE FANG LHX
+GEHC FAST BKR LEN PWR KR ODFL VRSK AEP DD EW CSGP DFS PEG HWM EA FICO ETR CBRE ROST IQV
+BIIB HES ANSS VLTO MPWR EBAY TROW XEL WAB CAH ZBH MLM HPE GLW VMC CHTR TSCO EXR IR WTW ON
+WEC ES MTD IT STZ RJF FITB DXCM SYY GPN ULTA HBAN TYL GRMB STE HUM CNC BALL K DOV MKC HIG
+""".split()))
+
+# ETF populer & utama (indeks, sektor, komoditas, obligasi, internasional, leveraged, dividen).
+# Bukan "semua" ETF (yang terdaftar >3000, mayoritas sangat sepi transaksi) -- ini ETF yang
+# paling banyak dipantau investor.
+ETF_LIST = sorted(set("""
+SPY VOO IVV QQQ QQQM DIA IWM VTI VT VEA VWO EFA EEM IEMG ACWI SCHX SCHD VIG VYM DGRO HDV
+XLK XLF XLE XLV XLY XLP XLI XLB XLU XLC XLRE SMH SOXX IBB XBI KBE KRE ITB XHB
+GLD SLV IAU GDX GDXJ USO UNG DBC DBA PDBC
+TLT IEF SHY AGG BND LQD HYG JNK TIP MUB BIL SGOV
+EWJ EWZ EWW EWG EWU FXI MCHI INDA EWT EWY EWA EWC RSX
+ARKK ARKG ARKW ARKQ ARKF
+UPRO SPXL TQQQ SQQQ SOXL SOXS SH SPXS
+VNQ IYR SCHH
+BITO ETHE GBTC
+""".split()))
+
+
+def crypto_universe():
+    """Top ~250 koin kripto berdasarkan kapitalisasi pasar dari CoinGecko (gratis, tanpa kunci API),
+    diambil ulang setiap kali robot jalan. Ini mendekati "semua" koin yang relevan; ribuan koin
+    sepi/mati lainnya tidak tercakup karena tidak likuid di Yahoo Finance."""
+    out = {}
+    try:
+        for page in (1, 2):
+            r = requests.get("https://api.coingecko.com/api/v3/coins/markets",
+                              params={"vs_currency": "usd", "order": "market_cap_desc", "per_page": 125,
+                                      "page": page, "price_change_percentage": "false"},
+                              headers=UA, timeout=20)
+            r.raise_for_status()
+            for c in r.json():
+                sym = str(c.get("symbol", "")).upper().strip()
+                if not sym or not sym.isalnum():
+                    continue
+                out[f"{sym}-USD"] = c.get("name", sym)
+            time.sleep(2)
+    except Exception as e:  # noqa: BLE001
+        log(f"  CoinGecko gagal ({e}), pakai daftar cadangan koin populer.")
+    if len(out) < 20:
+        fallback = ("BTC ETH USDT BNB SOL XRP USDC DOGE ADA TRX AVAX SHIB TON LINK DOT BCH "
+                    "NEAR LTC MATIC ICP UNI LEO KAS DAI ETC XLM").split()
+        out = {f"{s}-USD": s for s in fallback}
+    return out
+
+
+def prices_yfinance_generic(tickers, hl_store):
+    """Sama seperti prices_yfinance() tapi tanpa akhiran .JK, untuk pasar global."""
+    try:
+        import yfinance as yf
+    except ImportError:
+        return {}
+    series = {}
+    for k in range(0, len(tickers), 100):
+        chunk = tickers[k:k + 100]
+        df = None
+        for attempt in range(3):
+            try:
+                df = yf.download(chunk, period="1y", interval="1d", group_by="column",
+                                  auto_adjust=False, threads=True, progress=False)
+                break
+            except Exception as e:  # noqa: BLE001
+                log(f"  yfinance global gagal ({e}), ulangi…")
+                df = None
+                time.sleep(10)
+        if df is None or df.empty:
+            continue
+        close, vol, high, low = df["Close"], df["Volume"], df["High"], df["Low"]
+        if not hasattr(close, "columns"):
+            close, vol = close.to_frame(chunk[0]), vol.to_frame(chunk[0])
+            high, low = high.to_frame(chunk[0]), low.to_frame(chunk[0])
+        for col in close.columns:
+            code = str(col)
+            s = {}
+            for idx, c in close[col].items():
+                c = clean(c)
+                if c is None:
+                    continue
+                v = clean(vol[col].get(idx)) or 0
+                s[idx.strftime("%Y-%m-%d")] = (round(c, 6), int(v))
+                h, l = clean(high[col].get(idx)), clean(low[col].get(idx))
+                if h is not None and l is not None:
+                    hl_store.setdefault(code, {})[idx.strftime("%Y-%m-%d")] = (round(h, 6), round(l, 6))
+            if s:
+                series[code] = s
+        log(f"  global {min(k + 100, len(tickers))}/{len(tickers)} (berhasil {len(series)})")
+    return series
+
+
+def get_prices_global():
+    """Harga saham Amerika + ETF + Crypto untuk opsi lintas pasar di RSI & Stochastic.
+    File terpisah dari data saham Indonesia: data/prices_global.json."""
+    log("2b) Harga global: saham Amerika, ETF, Crypto…")
+    crypto = crypto_universe()
+    mkt, nama = {}, {}
+    for c in US_STOCKS:
+        mkt[c] = "us"
+    for c in ETF_LIST:
+        mkt[c] = "etf"
+    for c, n in crypto.items():
+        mkt[c] = "cr"
+        nama[c] = n
+    tickers = sorted(mkt)
+    hl_store = {}
+    series = prices_yfinance_generic(tickers, hl_store)
+    if not series:
+        log("  GAGAL mengambil data global, file lama tidak diubah.")
+        return
+    count = {}
+    for s in series.values():
+        for d in s:
+            count[d] = count.get(d, 0) + 1
+    min_n = max(1, len(series) // 10)
+    dates = sorted(d for d, n in count.items() if n >= min_n)[-PRICE_DAYS:]
+    close = {c: [s.get(d, (None, 0))[0] for d in dates] for c, s in sorted(series.items())}
+    vol = {c: [s.get(d, (None, 0))[1] for d in dates] for c, s in sorted(series.items())}
+    high = {c: [hl_store.get(c, {}).get(d, (None, None))[0] for d in dates] for c in close}
+    low = {c: [hl_store.get(c, {}).get(d, (None, None))[1] for d in dates] for c in close}
+    value = {}
+    for c in close:
+        vals = [(close[c][i] or 0) * (vol[c][i] or 0) for i in range(max(0, len(dates) - 5), len(dates))]
+        value[c] = round(sum(vals) / max(1, len(vals)))
+    payload = {"updated": now_wib().strftime("%d %b %Y %H:%M WIB"), "source": "Yahoo Finance + CoinGecko",
+               "dates": dates, "close": close, "vol": vol, "high": high, "low": low,
+               "value5d": value, "mkt": mkt, "nama": nama,
+               "failed": [c for c in tickers if c not in series]}
+    write_json(DATA / "prices_global.json", payload)
+    log(f"  Tersimpan global: {len(close)} dari {len(tickers)} kode "
+        f"(AS {sum(1 for v in mkt.values() if v=='us')}, ETF {sum(1 for v in mkt.values() if v=='etf')}, "
+        f"Crypto {sum(1 for v in mkt.values() if v=='cr')}), {len(dates)} hari")
+
+
+# --------------------------------------------------------------------------------------
 # 3. FUNDAMENTAL (mingguan)
 # --------------------------------------------------------------------------------------
 def get_fundamentals(codes, names):
@@ -638,6 +788,10 @@ def main():
         sys.exit(1)
     get_fundamentals(sorted(prices["close"]), uni)
     get_broker(prices)
+    try:
+        get_prices_global()
+    except Exception as e:  # noqa: BLE001
+        log(f"2b) Harga global gagal, dilewati: {e}")
     log("Selesai.")
 
 

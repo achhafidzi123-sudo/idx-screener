@@ -438,6 +438,8 @@ body.menu-open #menubg{display:block;position:fixed;inset:0;z-index:55;backgroun
   .menu-btn{height:38px;padding:0 10px;font-size:14px}
   .brand>.themebtn{width:34px;height:34px}
 }
+#r-mkt button,#s-mkt button{padding:7px 12px;border-radius:999px;border:1px solid var(--bd);background:var(--card);color:inherit;font:inherit;font-weight:700;cursor:pointer}
+#r-mkt button.on,#s-mkt button.on{background:var(--bl);border-color:var(--bl);color:#fff}
 </style>
 </head>
 <body>
@@ -517,13 +519,17 @@ body.menu-open #menubg{display:block;position:fixed;inset:0;z-index:55;backgroun
 <!-- ================= RSI ================= -->
 <section class="pane" id="p-rsi">
   <div class="banner" id="b-rsi"><b>Memuat data…</b> Harga diambil otomatis setiap hari bursa. Jika pesan ini tidak hilang, muat ulang halaman.</div>
+  <div class="box">
+    <div class="row" id="r-mkt" style="gap:6px;flex-wrap:wrap"></div>
+    <div class="nm" id="r-mktnote" style="margin-top:8px;line-height:1.5"></div>
+  </div>
   <div class="box" id="r-box">
     <h3>Kriteria RSI</h3>
     <div class="fgrid">
       <div class="f"><label>Batas RSI (≤)</label><input id="r-th" inputmode="decimal" value="20"></div>
       <div class="f"><label>Periode RSI</label><input id="r-per" inputmode="numeric" value="14"></div>
       <div class="f"><label>Menyentuh dalam … hari terakhir</label><select id="r-look"><option value="1">Hari terakhir saja</option><option value="3">3 hari</option><option value="5">5 hari</option><option value="10">10 hari</option></select></div>
-      <div class="f"><label>Min. nilai transaksi/hari (Rp miliar)</label><input id="r-val" inputmode="decimal" value="1"></div>
+      <div class="f"><label id="r-val-lbl">Min. nilai transaksi/hari (Rp miliar)</label><input id="r-val" inputmode="decimal" value="1"></div>
       <div class="f"><label>Cari saham</label><input id="r-q" type="search" placeholder="Kode…"></div>
     </div>
   </div>
@@ -533,6 +539,10 @@ body.menu-open #menubg{display:block;position:fixed;inset:0;z-index:55;backgroun
 
 <section class="pane" id="p-stoch">
   <div class="banner" id="b-stoch"><b>Memuat data…</b></div>
+  <div class="box">
+    <div class="row" id="s-mkt" style="gap:6px;flex-wrap:wrap"></div>
+    <div class="nm" id="s-mktnote" style="margin-top:8px;line-height:1.5"></div>
+  </div>
   <div class="box" id="s-box">
     <h3>Kriteria Stochastic</h3>
     <div class="fgrid">
@@ -542,7 +552,7 @@ body.menu-open #menubg{display:block;position:fixed;inset:0;z-index:55;backgroun
       <div class="f"><label>Batas oversold (≤)</label><input id="s-th" inputmode="decimal" value="20"></div>
       <div class="f"><label>Kondisi</label><select id="s-mode"><option value="k">%K ≤ batas</option><option value="kd">%K dan %D ≤ batas</option><option value="gc">Golden cross di area oversold</option></select></div>
       <div class="f"><label>Terjadi dalam … hari terakhir</label><select id="s-look"><option value="1">Hari terakhir saja</option><option value="3">3 hari</option><option value="5">5 hari</option><option value="10">10 hari</option></select></div>
-      <div class="f"><label>Min. nilai transaksi/hari (Rp miliar)</label><input id="s-val" inputmode="decimal" value="1"></div>
+      <div class="f"><label id="s-val-lbl">Min. nilai transaksi/hari (Rp miliar)</label><input id="s-val" inputmode="decimal" value="1"></div>
       <div class="f"><label>Cari saham</label><input id="s-q" type="search" placeholder="Kode…"></div>
     </div>
     <div class="nm" style="margin-top:8px;line-height:1.5">Pengaturan bawaan sama dengan Stockbit (5, 3, 3). Golden cross = %K naik memotong %D ke atas, saat sebelumnya masih di area oversold.</div>
@@ -875,6 +885,42 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-bk]');if(!
 
 /* ======================= RSI ======================= */
 let PRC=null,prcDemo=true,VAL=null;
+/* ===== Pasar lintas-negara untuk RSI & Stochastic: Saham ID, Saham AS, ETF, Crypto ===== */
+const MKT_LIST=[['id','🇮🇩 Saham Indonesia'],['us','🇺🇸 Saham Amerika'],['etf','📦 ETF'],['cr','₿ Crypto']];
+let MKT_SEL='id',GLB=null,GLB_P=null;
+let PRC_ID=null,VAL_ID=null,HLD_ID=null; // cadangan dataset Indonesia, dipakai lagi saat berpindah pasar
+function priceFmt(v){if(!isFinite(v))return'–';if(MKT_SEL==='id')return fmt(v,0);return(v<1?fmt(v,6):v<100?fmt(v,4):fmt(v,2));}
+function valFmt(v){if(!isFinite(v))return'';if(MKT_SEL==='id')return'Rp '+rupiah(v);return'US$ '+fmt(v/1e6,1)+' jt';}
+async function loadGlobal(){if(GLB)return GLB;if(!GLB_P)GLB_P=getJSON('data/prices_global.json');GLB=await GLB_P;return GLB;}
+function mktNote(){
+  if(MKT_SEL==='id')return'Mencakup seluruh saham IDX. Diperbarui otomatis setelah bursa Indonesia tutup.';
+  if(!GLB)return'Memuat data…';
+  const n=Object.keys(GLB.mkt||{}).filter(k=>GLB.mkt[k]===MKT_SEL).length;
+  const lbl={us:'saham Amerika (S&amp;P 500 + Nasdaq-100, bukan seluruh ~6.000 kode NYSE/NASDAQ karena mayoritas tidak likuid)',
+    etf:'ETF populer &amp; utama (bukan seluruh ~3.000 ETF yang terdaftar, karena mayoritas sangat sepi transaksi)',
+    cr:'koin kripto berdasarkan kapitalisasi pasar dari CoinGecko'}[MKT_SEL];
+  return`${n} ${lbl}. Diperbarui otomatis oleh robot yang sama, beberapa kali sehari (harga Yahoo Finance belum tentu per detik, terutama untuk saham AS saat bursanya tutup). Data s.d. <b>${GLB.dates?tgl(GLB.dates.at(-1)):'–'}</b>.`;
+}
+async function mktSwitch(sel){
+  MKT_SEL=sel;
+  document.querySelectorAll('#r-mkt button,#s-mkt button').forEach(b=>b.classList.toggle('on',b.dataset.mkt===sel));
+  $('r-val-lbl').textContent=sel==='id'?'Min. nilai transaksi/hari (Rp miliar)':'Min. nilai transaksi/hari (US$ juta)';
+  $('s-val-lbl').textContent=$('r-val-lbl').textContent;
+  if(sel==='id'){PRC=PRC_ID;VAL=VAL_ID;HLD=HLD_ID;$('r-mktnote').innerHTML=mktNote();$('s-mktnote').innerHTML=mktNote();renderRSI();renderStoch();return;}
+  $('r-mktnote').innerHTML='Memuat data…';$('s-mktnote').innerHTML='Memuat data…';
+  const g=await loadGlobal();
+  if(MKT_SEL!==sel)return; // pengguna sudah pindah lagi sebelum data selesai dimuat
+  if(!g||!g.dates){$('r-mktnote').innerHTML='Data pasar ini belum tersedia. Robot akan mengisinya pada pembaruan berikutnya.';$('s-mktnote').innerHTML=$('r-mktnote').innerHTML;PRC=[];VAL={};HLD=null;renderRSI();renderStoch();return;}
+  const codes=Object.keys(g.mkt||{}).filter(k=>g.mkt[k]===sel);
+  const rows=[];codes.forEach(k=>{(g.close[k]||[]).forEach((c,i)=>{if(c!=null)rows.push({k,d:g.dates[i],c});});});
+  PRC=rows;VAL={};codes.forEach(k=>{if(g.value5d&&g.value5d[k]!=null)VAL[k]=g.value5d[k];});
+  HLD={dates:g.dates,high:Object.fromEntries(codes.map(k=>[k,g.high[k]])),low:Object.fromEntries(codes.map(k=>[k,g.low[k]]))};
+  $('r-mktnote').innerHTML=mktNote();$('s-mktnote').innerHTML=mktNote();renderRSI();renderStoch();
+}
+function mktButtons(){const html=MKT_LIST.map(([k,n])=>`<button type="button" data-mkt="${k}" class="${k==='id'?'on':''}">${n}</button>`).join('');$('r-mkt').innerHTML=html;$('s-mkt').innerHTML=html;
+  document.querySelectorAll('#r-mkt button,#s-mkt button').forEach(b=>b.addEventListener('click',()=>mktSwitch(b.dataset.mkt)));
+  $('r-mktnote').innerHTML=mktNote();$('s-mktnote').innerHTML=mktNote();}
+mktButtons();
 function parsePrice(txt){const{h,rows}=splitCSV(txt);
   const c={d:col(h,['tanggal','date','tgl']),k:col(h,['kode','ticker','saham','emiten','stock']),cl:col(h,['close','penutupan','harga','last'])};
   if(c.d<0||c.k<0||c.cl<0)throw 'Header wajib: Tanggal, Kode, Close.';
@@ -891,7 +937,7 @@ function spark(vals,th){const v=vals.filter(isFinite);if(v.length<2)return'';con
    <line x1="0" x2="${W}" y1="${y(70)}" y2="${y(70)}" stroke="var(--bd)" stroke-dasharray="3 3"/><line x1="0" x2="${W}" y1="${y(th)}" y2="${y(th)}" stroke="var(--rd)" stroke-dasharray="3 3"/>
    <polyline points="${pts}" fill="none" stroke="var(--bl)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;}
 function renderRSI(){if(!PRC)return;
-  const minVal=(num($('r-val').value)||0)*1e9,th=num($('r-th').value),n=Math.max(2,parseInt($('r-per').value)||14),look=+$('r-look').value,q=$('r-q').value.trim().toUpperCase();
+  const minVal=(num($('r-val').value)||0)*(MKT_SEL==='id'?1e9:1e6),th=num($('r-th').value),n=Math.max(2,parseInt($('r-per').value)||14),look=+$('r-look').value,q=$('r-q').value.trim().toUpperCase();
   const by={};PRC.forEach(r=>(by[r.k]=by[r.k]||{})[r.d]=r.c);
   const res=[],short=[];
   let lowVal=0;
@@ -904,11 +950,11 @@ function renderRSI(){if(!PRC)return;
     res.push({k,val:VAL?VAL[k]:NaN,rsi:rs[L-1],hit,close:cl[L-1],chg:(cl[L-1]/cl[Math.max(0,L-6)]-1)*100,date:ds[L-1],tail:rs.slice(-40)});}
   res.sort((a,b)=>(isFinite(b.val)?b.val:-1)-(isFinite(a.val)?a.val:-1)||(a.hit?a.hit.v:999)-(b.hit?b.hit.v:999));
   $('r-res').textContent=q?`Hasil pencarian "${q}": ${res.length} saham (${res.filter(r=>r.hit).length} dengan RSI ≤ ${fmt(th)})`:`${res.length} saham RSI(${n}) ≤ ${fmt(th)}`+(short.length?` · ${short.length} saham datanya kurang`:'')+(VAL?` · dari ${Object.keys(by).length} saham`:'');
-  const tile=r=>`<div class="rt"><div class="tk">${esc(r.k)}</div><div class="nm">${fmt(r.close,0)}<br><span class="${r.chg<0?'r':'g'}">${r.chg>0?'+':''}${fmt(r.chg)}%</span></div>
+  const tile=r=>`<div class="rt"><div class="tk">${esc(r.k)}</div><div class="nm">${priceFmt(r.close)}<br><span class="${r.chg<0?'r':'g'}">${r.chg>0?'+':''}${fmt(r.chg)}%</span></div>
     <div class="rr"><small>RSI kini</small><b class="${r.rsi<=th?'r':''}">${fmt(r.rsi,2)}</b></div>
     <div class="rr"><small>RSI min</small><b class="${r.hit?'r':''}">${r.hit?fmt(r.hit.v,2):'–'}</b></div>
     <div class="rr"><small>Tgl sentuh</small><b>${r.hit?tgl(r.hit.d):'–'}</b></div>
-    ${isFinite(r.val)?`<div class="rr"><small>Nilai 5h</small><b>Rp ${rupiah(r.val)}</b></div>`:''}</div>`;
+    ${isFinite(r.val)?`<div class="rr"><small>Nilai 5h</small><b>${valFmt(r.val)}</b></div>`:''}</div>`;
     $('r-list').innerHTML=res.length?res.map(r=>`<div class="card rcard">${tile(r)}</div>`).join('')
     :q?`<div class="empty">Saham "${esc(q)}" tidak ditemukan${minVal>0?' atau nilai transaksinya di bawah filter minimal':''}.</div>`:`<div class="empty">Tidak ada saham dengan RSI ≤ ${fmt(th)} dalam periode ini.</div>`;}
 ['r-th','r-per','r-look','r-q','r-val'].forEach(id=>$(id).addEventListener('input',renderRSI));
@@ -1039,7 +1085,7 @@ function stochSeries(c,h,l,n,ks,ds){
 function renderStoch(){if(!PRC)return;
   if(!HLD){$('s-res').textContent='';$('s-list').innerHTML='<div class="empty">Data harga tertinggi/terendah belum tersedia. Robot akan mengisinya pada pembaruan data berikutnya (sekitar beberapa menit setelah pembaruan website).</div>';return;}
   const n=Math.max(2,parseInt($('s-k').value)||5),ks=Math.max(1,parseInt($('s-ks').value)||3),ds=Math.max(1,parseInt($('s-ds').value)||3),th=num($('s-th').value)||20,
-    mode=$('s-mode').value,look=+$('s-look').value,q=$('s-q').value.trim().toUpperCase(),minVal=(num($('s-val').value)||0)*1e9;
+    mode=$('s-mode').value,look=+$('s-look').value,q=$('s-q').value.trim().toUpperCase(),minVal=(num($('s-val').value)||0)*(MKT_SEL==='id'?1e9:1e6);
   const by={};PRC.forEach(r=>(by[r.k]=by[r.k]||{})[r.d]=r.c);
   const res=[];let total=0;
   for(const k in HLD.high){if(q&&!k.includes(q))continue;const cm=by[k];if(!cm)continue;
@@ -1056,15 +1102,15 @@ function renderStoch(){if(!PRC)return;
   res.sort((a,b)=>(isFinite(b.val)?b.val:-1)-(isFinite(a.val)?a.val:-1)||a.K-b.K);
   const lab={k:`%K ≤ ${fmt(th)}`,kd:`%K & %D ≤ ${fmt(th)}`,gc:'golden cross oversold'}[mode];
   $('s-res').textContent=q?`Hasil pencarian "${q}": ${res.length} saham`:`${res.length} saham (${lab}) dari ${total} saham · urut likuiditas (nilai transaksi 5 hari)`;
-  $('s-list').innerHTML=res.length?res.map(r=>`<div class="card rcard"><div class="rt"><div class="tk">${esc(r.k)}</div><div class="nm">${fmt(r.close,0)}<br><span class="${r.chg<0?'r':'g'}">${r.chg>0?'+':''}${fmt(r.chg)}%</span></div>
+  $('s-list').innerHTML=res.length?res.map(r=>`<div class="card rcard"><div class="rt"><div class="tk">${esc(r.k)}</div><div class="nm">${priceFmt(r.close)}<br><span class="${r.chg<0?'r':'g'}">${r.chg>0?'+':''}${fmt(r.chg)}%</span></div>
     <div class="rr"><small>%K kini</small><b class="${r.K<=th?'r':''}">${fmt(r.K,1)}</b></div>
     <div class="rr"><small>%D kini</small><b class="${r.D<=th?'r':''}">${fmt(r.D,1)}</b></div>
     <div class="rr"><small>Sinyal</small><b>${r.hit?(mode==='gc'?'Golden cross':'Oversold'):'–'}</b></div>
     <div class="rr"><small>Tanggal</small><b>${r.hit?tgl(r.hit.d):'–'}</b></div>
-    ${isFinite(r.val)?`<div class="rr"><small>Nilai 5h</small><b>Rp ${rupiah(r.val)}</b></div>`:''}</div></div>`).join('')
+    ${isFinite(r.val)?`<div class="rr"><small>Nilai 5h</small><b>${valFmt(r.val)}</b></div>`:''}</div></div>`).join('')
     :`<div class="empty">${q?`Saham "${esc(q)}" tidak ditemukan atau nilai transaksinya di bawah filter.`:'Tidak ada saham yang memenuhi kriteria ini.'}</div>`;}
 ['s-k','s-ks','s-ds','s-th','s-mode','s-look','s-val','s-q'].forEach(id=>$(id).addEventListener('input',renderStoch));
-async function loadHL(){HLD=await getJSON('data/hl.json');if(HLD&&HLD.high&&Object.keys(HLD.high).length){banner('stoch','auto',`<b>● Otomatis</b> · ${Object.keys(HLD.high).length} saham · data s.d. <b>${tgl(HLD.dates.at(-1))}</b>`);}else{HLD=null;$('b-stoch').classList.remove('auto');$('b-stoch').innerHTML='<b>Data belum siap.</b> Harga tertinggi/terendah akan terisi otomatis setelah robot berjalan.';}renderStoch();}
+async function loadHL(){HLD=await getJSON('data/hl.json');HLD_ID=HLD;if(HLD&&HLD.high&&Object.keys(HLD.high).length){banner('stoch','auto',`<b>● Otomatis</b> · ${Object.keys(HLD.high).length} saham · data s.d. <b>${tgl(HLD.dates.at(-1))}</b>`);}else{HLD=null;HLD_ID=null;$('b-stoch').classList.remove('auto');$('b-stoch').innerHTML='<b>Data belum siap.</b> Harga tertinggi/terendah akan terisi otomatis setelah robot berjalan.';}renderStoch();}
 let HC=null,HCsrc=null;
 function renderHarm(){if(!PRC||!$('h-list'))return;
   if(HCsrc!==PRC){const by={};PRC.forEach(r=>(by[r.k]=by[r.k]||[]).push([r.d,r.c]));HC={};
@@ -1791,7 +1837,7 @@ async function loadAuto(){
   if(P&&P.dates&&P.dates.length&&P.close){
     const rows=[];for(const k in P.close){const a=P.close[k];a.forEach((c,i)=>{if(c!=null)rows.push({d:P.dates[i],k,c:+c})});
       for(let i=a.length-1;i>=0;i--)if(a[i]!=null){lastClose[k]=a[i];break;}}
-    if(rows.length){PRC=rows;VAL=P.value5d||null;prcDemo=false;
+    if(rows.length){PRC=rows;VAL=P.value5d||null;prcDemo=false;PRC_ID=PRC;VAL_ID=VAL;
       banner('price','auto',`<b>● Otomatis</b> · ${Object.keys(P.close).length} saham · data s.d. <b>${tgl(P.dates.at(-1))}</b><br><span class="nm">Diperbarui ${esc(P.updated||'')} · Yahoo Finance</span>`);renderRSI();renderHarm();try{renderAstro()}catch(e){}loadHL();}
   }
   if(F&&F.data&&Object.keys(F.data).length&&Object.keys(lastClose).length){
