@@ -2,9 +2,12 @@ name: Update data & deploy website
 
 on:
   schedule:
-    # 12:30 UTC = 19:30 WIB, Senin–Jumat (setelah bursa tutup & broker summary dirilis)
-    - cron: "55 9 * * 1-5"   # 16:55 WIB, setelah bursa tutup (Senin-Jumat)
-    - cron: "0 11 * * 1-5"   # 18:00 WIB, setelah bursa tutup (Senin-Jumat)
+    # Saham Indonesia hanya berubah Senin-Jumat setelah bursa tutup; saham Amerika, ETF &
+    # Crypto diperbarui di run yang sama, 4x sehari setiap hari (crypto jual-beli 24/7).
+    - cron: "55 9 * * 1-5"   # 16:55 WIB, setelah bursa Indonesia tutup (Senin-Jumat)
+    - cron: "0 11 * * *"     # 18:00 WIB, setiap hari
+    - cron: "30 17 * * *"    # 00:30 WIB, setiap hari (setelah bursa Amerika tutup)
+    - cron: "30 5 * * *"     # 12:30 WIB, setiap hari
   workflow_dispatch: {}   # tombol "Run workflow" untuk update manual
   push:
     branches: [main]
