@@ -525,7 +525,8 @@ body.menu-open #menubg{display:block;position:fixed;inset:0;z-index:55;backgroun
   <div class="box" id="r-box">
     <h3>Kriteria RSI</h3>
     <div class="fgrid">
-      <div class="f"><label>Batas RSI (≤)</label><input id="r-th" inputmode="decimal" value="20"></div>
+      <div class="f"><label>Batas RSI dari</label><input id="r-th-lo" inputmode="decimal" value="20"></div>
+      <div class="f"><label>Batas RSI sampai</label><input id="r-th-hi" inputmode="decimal" value="30"></div>
       <div class="f"><label>Periode RSI</label><input id="r-per" inputmode="numeric" value="14"></div>
       <div class="f"><label>Menyentuh dalam … hari terakhir</label><select id="r-look"><option value="1">Hari terakhir saja</option><option value="3">3 hari</option><option value="5">5 hari</option><option value="10">10 hari</option></select></div>
       <div class="f"><label id="r-val-lbl">Min. nilai transaksi/hari (Rp miliar)</label><input id="r-val" inputmode="decimal" value="1"></div>
@@ -933,7 +934,9 @@ function spark(vals,th){const v=vals.filter(isFinite);if(v.length<2)return'';con
    <line x1="0" x2="${W}" y1="${y(70)}" y2="${y(70)}" stroke="var(--bd)" stroke-dasharray="3 3"/><line x1="0" x2="${W}" y1="${y(th)}" y2="${y(th)}" stroke="var(--rd)" stroke-dasharray="3 3"/>
    <polyline points="${pts}" fill="none" stroke="var(--bl)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;}
 function renderRSI(){if(!PRC)return;
-  const minVal=(num($('r-val').value)||0)*(MKT_SEL==='id'?1e9:1e6),th=num($('r-th').value),n=Math.max(2,parseInt($('r-per').value)||14),look=+$('r-look').value,q=$('r-q').value.trim().toUpperCase();
+  const minVal=(num($('r-val').value)||0)*(MKT_SEL==='id'?1e9:1e6);
+  const a=num($('r-th-lo').value),b=num($('r-th-hi').value),thLo=Math.min(a,b),thHi=Math.max(a,b);
+  const n=Math.max(2,parseInt($('r-per').value)||14),look=+$('r-look').value,q=$('r-q').value.trim().toUpperCase();
   const by={};PRC.forEach(r=>(by[r.k]=by[r.k]||{})[r.d]=r.c);
   const res=[],short=[];
   let lowVal=0;
@@ -941,19 +944,20 @@ function renderRSI(){if(!PRC)return;
     if(VAL&&minVal>0&&k in VAL&&VAL[k]<minVal){lowVal++;continue;}const ds=Object.keys(by[k]).sort(),cl=ds.map(d=>by[k][d]);
     if(cl.length<=n){short.push(k);continue;}
     const rs=rsiSeries(cl,n),L=rs.length;let hit=null;
-    for(let i=L-1;i>=Math.max(0,L-look);i--)if(rs[i]<=th&&(!hit||rs[i]<hit.v))hit={v:rs[i],d:ds[i]};
+    for(let i=L-1;i>=Math.max(0,L-look);i--)if(rs[i]>=thLo&&rs[i]<=thHi&&(!hit||rs[i]<hit.v))hit={v:rs[i],d:ds[i]};
     if(!hit&&!q)continue;
     res.push({k,val:VAL?VAL[k]:NaN,rsi:rs[L-1],hit,close:cl[L-1],chg:(cl[L-1]/cl[Math.max(0,L-6)]-1)*100,date:ds[L-1],tail:rs.slice(-40)});}
   res.sort((a,b)=>(isFinite(b.val)?b.val:-1)-(isFinite(a.val)?a.val:-1)||(a.hit?a.hit.v:999)-(b.hit?b.hit.v:999));
-  $('r-res').textContent=q?`Hasil pencarian "${q}": ${res.length} saham (${res.filter(r=>r.hit).length} dengan RSI ≤ ${fmt(th)})`:`${res.length} saham RSI(${n}) ≤ ${fmt(th)}`+(short.length?` · ${short.length} saham datanya kurang`:'')+(VAL?` · dari ${Object.keys(by).length} saham`:'');
+  const rngTxt=`${fmt(thLo)}–${fmt(thHi)}`;
+  $('r-res').textContent=q?`Hasil pencarian "${q}": ${res.length} saham (${res.filter(r=>r.hit).length} dengan RSI ${rngTxt})`:`${res.length} saham RSI(${n}) di rentang ${rngTxt}`+(short.length?` · ${short.length} saham datanya kurang`:'')+(VAL?` · dari ${Object.keys(by).length} saham`:'');
   const tile=r=>`<div class="rt"><div class="tk">${esc(r.k)}</div><div class="nm">${priceFmt(r.close)}<br><span class="${r.chg<0?'r':'g'}">${r.chg>0?'+':''}${fmt(r.chg)}%</span></div>
-    <div class="rr"><small>RSI kini</small><b class="${r.rsi<=th?'r':''}">${fmt(r.rsi,2)}</b></div>
+    <div class="rr"><small>RSI kini</small><b class="${r.rsi>=thLo&&r.rsi<=thHi?'r':''}">${fmt(r.rsi,2)}</b></div>
     <div class="rr"><small>RSI min</small><b class="${r.hit?'r':''}">${r.hit?fmt(r.hit.v,2):'–'}</b></div>
     <div class="rr"><small>Tgl sentuh</small><b>${r.hit?tgl(r.hit.d):'–'}</b></div>
     ${isFinite(r.val)?`<div class="rr"><small>Nilai 5h</small><b>${valFmt(r.val)}</b></div>`:''}</div>`;
     $('r-list').innerHTML=res.length?res.map(r=>`<div class="card rcard">${tile(r)}</div>`).join('')
-    :q?`<div class="empty">Saham "${esc(q)}" tidak ditemukan${minVal>0?' atau nilai transaksinya di bawah filter minimal':''}.</div>`:`<div class="empty">Tidak ada saham dengan RSI ≤ ${fmt(th)} dalam periode ini.</div>`;}
-['r-th','r-per','r-look','r-q','r-val'].forEach(id=>$(id).addEventListener('input',renderRSI));
+    :q?`<div class="empty">Saham "${esc(q)}" tidak ditemukan${minVal>0?' atau nilai transaksinya di bawah filter minimal':''}.</div>`:`<div class="empty">Tidak ada saham dengan RSI di rentang ${rngTxt} dalam periode ini.</div>`;}
+['r-th-lo','r-th-hi','r-per','r-look','r-q','r-val'].forEach(id=>$(id).addEventListener('input',renderRSI));
 
 /* ======================= HARMONIK ======================= */
 const HP=[
@@ -1317,7 +1321,7 @@ function renderCari(){const raw=$('c-q').value.trim(),q=raw.toUpperCase().split(
   const k=q,P=priceIndex()[k]||[],f=(FUND||[]).find(x=>x.kode===k),last=P.at(-1);CUR_K=k;
   let h=`<div class="card"><div class="top"><div><div class="tk">${esc(k)}</div><div class="nm">${esc(all[k]||(f&&f.nama)||'')}${f?' · '+esc(f.sektor):''}</div></div>
     <div class="px">${last?'Rp '+fmt(last[1],0):'–'}<br><span class="nm">${last?'per '+tgl(last[0]):'harga belum ada'}</span></div></div>`;
-  if(P.length>15){const cl=P.map(x=>x[1]),rs=rsiSeries(cl,14),r=rs.at(-1),th=num($('r-th').value)||20;
+  if(P.length>15){const cl=P.map(x=>x[1]),rs=rsiSeries(cl,14),r=rs.at(-1),th=num($('r-th-lo').value)||20;
     const st=r<=th?['r','Oversold (≤ '+fmt(th)+')']:r>=70?['g','Overbought (≥ 70)']:['','Normal'];
     h+=`<div class="stats"><div class="st"><small>1 hari</small>${pc(chg(P,1))}</div><div class="st"><small>1 minggu</small>${pc(chg(P,5))}</div><div class="st"><small>1 bulan</small>${pc(chg(P,21))}</div></div>
     <div class="stats"><div class="st"><small>RSI(14)</small><b class="${st[0]}">${fmt(r,2)}</b></div><div class="st" style="grid-column:span 2"><small>Status RSI</small><b class="${st[0]}">${st[1]}</b></div></div>
