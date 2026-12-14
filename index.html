@@ -1727,7 +1727,8 @@ banner('price','demo');banner('fund','demo');
 const lt=load('idx_tab');if(lt)document.querySelector(`.tab[data-t="${lt}"]`)?.click();
 
 /* ======================= DATA OTOMATIS (diperbarui robot GitHub tiap hari bursa) ======================= */
-async function getJSON(u){try{const r=await fetch(u+'?v='+Date.now(),{cache:'no-store'});return r.ok?await r.json():null}catch(e){return null}}
+const DATA_BASE=(location.hostname==='achhafidzi123-sudo.github.io')?'':'https://achhafidzi123-sudo.github.io/idx-screener/';
+async function getJSON(u){try{const full=(DATA_BASE&&u.startsWith('data/'))?DATA_BASE+u:u;const r=await fetch(full+'?v='+Date.now(),{cache:'no-store'});return r.ok?await r.json():null}catch(e){return null}}
 async function loadAuto(){
   const [P,F,B,U]=await Promise.all([getJSON('data/prices.json'),getJSON('data/fundamentals.json'),getJSON('data/broker.json'),getJSON('data/universe.json')]);
   if(U&&U.tickers)UNIV=U.tickers;
